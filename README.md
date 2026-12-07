@@ -1,9 +1,9 @@
-Team: <team dream>
-## <Ahmed Abazaid>
+Team: team dream
+## Ahmed Abazaid
 Role , Feature I want to own
-## <Dogan Altinci>
+## Dogan Altinci
 Role , Feature I want to own
-## <Bdour Alahmad>
+## Bdour Alahmad
 Role , Feature I want to own
-## <Ahmed Kewan>
+## Ahmed Kewan
 Role , Feature I want to own
