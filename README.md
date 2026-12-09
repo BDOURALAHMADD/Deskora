@@ -1,6 +1,7 @@
 Team: Deskora Stars
 ## Ahmed Abazaid
-Role , Feature I want to own
+Role: Technical Leads
+Task: (6) [Must] As a support agent, I want to have an index that displays the messages
 ## Dogan Altinci
 Role , Feature I want to own
 ## Bdour Alahmad
