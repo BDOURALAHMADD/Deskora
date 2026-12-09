@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 Team: Deskora Stars
-=======
-Team: DevSquad
->>>>>>> dogan
 ## Ahmed Abazaid
 Role: Technical Leads
 Task: (6) [Must] As a support agent, I want to have an index that displays the messages
