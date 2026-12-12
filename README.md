@@ -10,12 +10,23 @@ Feature I want to own: Customer support request form
 ## Ahmed Kewan
 Role , Feature I want to own
 
-## Deskora starter
+## Deskora
 
-Deskora is a support workspace demo with a public landing page and an agent inbox for customer requests, replies, and ticket status updates.
+Deskora now includes a public landing page, account creation and sign-in, and a protected support workspace. The workplace requirements follow the [Group 1 Trello board](https://trello.com/b/I5VP4aJr/group-1): shared inbox, customer request intake, agent replies, status updates, search, channel filtering, customer history, and plan comparison/trial selection.
 
 ### Run locally
 
-Requires Python 3. Run `python server.py`, then open `http://localhost:8000` in your browser. The server creates `deskora.sqlite3` locally and seeds sample conversations on first run.
+Requires Python 3. Run `python server.py`, then open `http://localhost:8000` in your browser. The server creates `deskora.sqlite3` locally and seeds sample conversations on first run. Use **Create account** to make a workspace, or use the seeded demo login:
 
-The demo backend stores customer requests, messages, ticket statuses, and trial selections in SQLite. WhatsApp/email delivery, production authentication, and payment processing are not configured.
+- Email: `admin@deskora.local`
+- Password: `Deskora2026!`
+
+The backend stores accounts, customer requests, messages, ticket statuses, and trial selections in SQLite. Passwords are salted and hashed; workplace APIs require a signed-in session and ticket queries are scoped to that account's company. The WhatsApp and email items are sample inbox conversations; external channel delivery, payment processing, password recovery, and production deployment/monitoring still need provider credentials and deployment configuration.
+
+## Build plan and acceptance
+
+1. **Main page:** explain Deskora, show the shared inbox preview, channels, plans, and clear sign-up/sign-in actions. Follow the visual direction of [Steep](https://steep.app/) with editorial type, a spacious layout, layered product preview, and reduced-motion-aware 3D hover and entrance transitions.
+2. **Login page:** offer sign-in and account creation, validate inputs, show useful errors, keep password fields accessible, and redirect into the workspace after successful authentication.
+3. **Workplace:** require a session; show the message index in one inbox, filter by channel/status and search customer or message text, inspect customer history, submit requests, reply, and resolve/reopen tickets. Plan selection is saved to the demo backend.
+4. **Backend:** persist account, tenant, customer, ticket, message, and trial data in SQLite; hash passwords and scope workspace API operations by company. Seed a demo tenant for first-run exploration.
+5. **Acceptance checks:** create a workspace; sign in/out; confirm direct workspace access redirects when signed out; verify tickets, replies, status changes, request submission and plan selection survive reload; check mobile and reduced-motion presentation. Production launch additionally needs live email/WhatsApp providers, payment provider setup, secure deployment, monitoring, and load testing against the Trello 10,000-ticket and 99.9% availability targets.
