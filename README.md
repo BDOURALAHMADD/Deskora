@@ -21,6 +21,17 @@ Requires Python 3. Run `python server.py`, then open `http://localhost:8000` in 
 - Email: `admin@deskora.local`
 - Password: `Deskora2026!`
 
+### Gemini reply suggestions
+
+Set `GEMINI_API_KEY` in the environment before starting the server. Never put the key in source files or commit it. Optionally set `GEMINI_MODEL`; the default is `gemini-3.5-flash-lite` for faster reply drafts.
+
+```powershell
+$env:GEMINI_API_KEY = '<your Gemini API key>'
+python server.py
+```
+
+In an open ticket, choose **Suggest reply**. Deskora sends the ticket subject and conversation to Gemini and validates a structured JSON draft containing a suggested reply, language, tone and short agent note. Review it and choose **Add draft to reply** to place it in the composer. The agent must still review it and press **Send**; generation never sends or saves a message. If the key is missing, Gemini is slow or the request fails, Deskora shows a recoverable error and the normal reply composer remains available.
+
 The backend stores accounts, customer requests, messages, ticket statuses, and trial selections in SQLite. Passwords are salted and hashed; workplace APIs require a signed-in session and ticket queries are scoped to that account's company. The WhatsApp and email items are sample inbox conversations; external channel delivery, payment processing, password recovery, and production deployment/monitoring still need provider credentials and deployment configuration.
 
 ## Build plan and acceptance

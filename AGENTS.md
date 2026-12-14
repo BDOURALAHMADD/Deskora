@@ -40,7 +40,7 @@ All pages support light and dark themes. The landing page translates selected te
 | --- | --- | --- |
 | Authentication | Signup, login, logout, password hashing, session checks and signed-out redirects | Password recovery and persistent server sessions |
 | Email and WhatsApp | Local channel labels, seeded examples and filtering | Live inbound and outbound provider integrations |
-| AI-generated replies | Agents type and save their own replies | AI drafting or suggestion generation |
+| AI-generated replies | Gemini returns a validated JSON draft with suggested reply, language, tone and short agent note. The agent must review and explicitly send it. Missing credentials, timeouts and provider errors leave the normal reply flow available. | Live provider behavior requires a valid `GEMINI_API_KEY`; generated drafts still need human judgment. |
 | Conversation summaries | Full thread and latest-message preview | Generated conversation summaries |
 | Message prioritization | Ticket priority is displayed and defaults to `Normal`. Tickets sort by update time. | Priority editing, automatic classification and priority-based ordering |
 | Trials and billing | Starter or Growth selections are saved. A signed-out selection is held in browser session storage for submission after authentication. | Payment collection, subscription enforcement and trial expiration |
@@ -53,10 +53,10 @@ The application uses Python 3 standard-library modules, SQLite, HTML, CSS and pl
 
 | Files | Responsibility |
 | --- | --- |
-| `server.py` | Starts a threaded HTTP server, serves static files, handles JSON requests, manages sessions and initializes and queries SQLite. |
+| `server.py` | Starts a threaded HTTP server, serves static files, handles JSON requests, manages sessions, initializes and queries SQLite, and calls Gemini for structured reply suggestions. |
 | `index.html`, `landing.js` | Public content, navigation, translations, theme selection and trial actions. |
 | `login.html`, `login.js` | Authentication forms, demo autofill, pending plan submission and redirects. |
-| `workspace.html`, `workspace.js` | Workspace markup, view switching, ticket rendering, filters, request and reply forms, status updates, customers and trials. |
+| `workspace.html`, `workspace.js` | Workspace markup, view switching, ticket rendering, filters, request and reply forms, human-reviewed AI drafts, status updates, customers and trials. |
 | `theme.js` | Applies the stored theme or system preference, updates toggle labels, listens for storage changes and handles the login theme button. The shared local storage key is `deskora-theme`. |
 | `variables.css`, `styles.css`, `steep.css`, `design.css` | Loaded in this order. Shared design variables, base layouts, visual refinements and final page and theme overrides. Check the cascade across all four files. |
 | `README.md`, `.gitignore` | Team notes, setup and acceptance goals. Git ignores Python caches, bytecode and the default local database. |
@@ -81,6 +81,7 @@ The `deskora_session` HttpOnly cookie identifies an in-memory session. Restartin
 | `POST /api/signup`, `POST /api/login`, `POST /api/logout` | Create an account and session, start a session or end it. |
 | `GET /api/tickets`, `POST /api/tickets` | List company tickets or create one with `name`, `email`, `subject`, `message` and optional `channel`. |
 | `POST /api/tickets/{id}/replies` | Save an agent reply using `body`. |
+| `POST /api/tickets/{id}/ai-suggestion` | Return a validated Gemini JSON draft for a signed-in agent; never sends the draft. Requires `GEMINI_API_KEY`. |
 | `PATCH /api/tickets/{id}/status` | Set `status` to `open` or `resolved`. |
 | `POST /api/trial` | Record a `plan` of `Starter` or `Growth`. |
 
