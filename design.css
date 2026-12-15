@@ -356,15 +356,21 @@ body.has-scroll-reveal .scroll-reveal:not(.is-visible){opacity:0;transform:trans
 #appBilling .billing-plans .plan-card ul li{text-align:left}
 #appBilling .billing-plans .plan-card .plan-action{margin-top:auto;align-self:flex-start}
 #appBilling .fine-print{width:100%;text-align:center;margin:8px 0 0}
-.workspace-page .top-tools .auth-language-toggle,.workspace-page .top-tools .workspace-theme-toggle{min-height:40px;min-width:42px;padding:0 11px;border:1px solid transparent;border-radius:11px;background:transparent;color:#5044d6;box-shadow:none;transform:none;transition:background-color .18s ease,border-color .18s ease,color .18s ease}
-.workspace-page .top-tools .workspace-theme-toggle{width:38px;height:38px;padding:0;border:1px solid #dedff0;background:#fff;color:#5146db}
+.workspace-page .top-tools .auth-language-toggle,.workspace-page .top-tools .workspace-theme-toggle{min-height:40px;min-width:42px;padding:0 11px;border:1px solid transparent;border-radius:11px;background:transparent;color:#5044d6;box-shadow:none;transform:none;transition:background-color .2s ease,border-color .2s ease,color .2s ease}
+.workspace-page .top-tools .workspace-theme-toggle{width:38px;height:38px;padding:0;border:1px solid transparent;background:transparent;color:#5146db}
 .workspace-page .top-tools .auth-language-toggle:hover{background:#efedff;border-color:#dedaff;color:#5044d6;box-shadow:0 5px 16px #08081718;transform:none}
-.workspace-page .top-tools .workspace-theme-toggle:hover{background:#efedff;border-color:#dedaff;color:#5044d6;box-shadow:none;transform:none}
+.workspace-page .top-tools .workspace-theme-toggle:hover,.workspace-page .top-tools .workspace-theme-toggle:focus-visible,.workspace-page .top-tools .workspace-theme-toggle:active{background:#efedff;border-color:#dedaff;color:#5044d6;box-shadow:none;transform:none}
 html[data-theme="dark"] .workspace-page .top-tools .auth-language-toggle{background:transparent;border-color:transparent;color:#d0ccff}
-html[data-theme="dark"] .workspace-page .top-tools .workspace-theme-toggle{background:#242842;border-color:#404460;color:#e4e1ff}
+html[data-theme="dark"] .workspace-page .top-tools .workspace-theme-toggle{background:transparent;border-color:transparent;color:#e4e1ff}
 html[data-theme="dark"] .workspace-page .top-tools .auth-language-toggle:hover{background:#292d4a;border-color:#555b7c;color:#fff;box-shadow:0 5px 15px #5146db44}
-html[data-theme="dark"] .workspace-page .top-tools .workspace-theme-toggle:hover{background:#292d4a;border-color:#555b7c;color:#fff;box-shadow:none}
+html[data-theme="dark"] .workspace-page .top-tools .workspace-theme-toggle:hover,html[data-theme="dark"] .workspace-page .top-tools .workspace-theme-toggle:focus-visible,html[data-theme="dark"] .workspace-page .top-tools .workspace-theme-toggle:active{background:#292d4a;border-color:#555b7c;color:#fff;box-shadow:none}
 html[dir="rtl"] #appBilling .billing-plans .plan-card{text-align:right;align-items:flex-start}
 html[dir="rtl"] #appBilling .billing-plans .plan-card h3,html[dir="rtl"] #appBilling .billing-plans .plan-card>p,html[dir="rtl"] #appBilling .billing-plans .plan-card ul,html[dir="rtl"] #appBilling .billing-plans .plan-card ul li{text-align:right}
 html[dir="rtl"] #appBilling .billing-plans .plan-card ul{padding-inline-start:1.25rem;padding-inline-end:0}
 @media(prefers-reduced-motion:reduce){.workspace-page .top-tools .auth-language-toggle,.workspace-page .top-tools .workspace-theme-toggle{transition:none}}
+
+/* Keep theme and language controls on every page at the same pace. */
+.site-header nav #themeToggle,.site-header nav #languageToggle,.auth-header-actions #loginThemeToggle,.auth-header-actions #authLanguageToggle,.workspace-page .top-tools #appThemeToggle,.workspace-page .top-tools #appLanguageToggle{transition:color .2s ease,background-color .2s ease,border-color .2s ease,box-shadow .2s ease,transform .2s ease}
+.auth-header-actions .auth-language-toggle,.auth-header-actions #loginThemeToggle{transition:color .2s ease,background-color .2s ease,border-color .2s ease,box-shadow .2s ease,transform .2s ease}
+html,body,.site-header,body>main,body>footer,.app-shell,.app-sidebar,.app-topbar{transition:background-color .2s ease,color .2s ease,border-color .2s ease}
+@media(prefers-reduced-motion:reduce){.site-header nav #themeToggle,.site-header nav #languageToggle,.auth-header-actions #loginThemeToggle,.auth-header-actions #authLanguageToggle,.workspace-page .top-tools #appThemeToggle,.workspace-page .top-tools #appLanguageToggle,.auth-header-actions .auth-language-toggle{transition:none}}
