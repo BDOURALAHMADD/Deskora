@@ -1,3 +1,251 @@
-const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let tickets=[],selected=null,lang='en';function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),2500)}async function api(path,options={}){const r=await fetch('/api'+path,{headers:{'Content-Type':'application/json',...(options.headers||{})},...options});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||`Server error (${r.status})`);return d}function theme(v){document.documentElement.dataset.theme=v;localStorage.setItem('deskora-theme',v)}$('#appThemeToggle').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark');const saved=localStorage.getItem('deskora-theme');theme(saved||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));$('#appLanguageToggle').onclick=()=>{lang=lang==='en'?'ar':'en';document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';$('#appLanguageToggle').textContent=lang==='en'?'عربي':'English'};document.querySelectorAll('[data-app-view]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.app-view').forEach(v=>v.hidden=true);const key=b.dataset.appView;$('#app'+key[0].toUpperCase()+key.slice(1)).hidden=false;document.querySelectorAll('.side-link').forEach(x=>x.classList.toggle('selected',x===b));$('#appTitle').textContent=key==='billing'?'Plans & billing':key[0].toUpperCase()+key.slice(1)});document.querySelectorAll('[data-action="request"]').forEach(b=>b.onclick=()=>$('#requestModal').classList.add('open'));$('#closeModal').onclick=()=>$('#requestModal').classList.remove('open');$('#requestModal').onclick=e=>{if(e.target.id==='requestModal')e.currentTarget.classList.remove('open')};function render(){const q=$('#searchBox').value.trim().toLowerCase(),ch=$('#channelFilter').value,st=$('#statusFilter').value;const rows=tickets.filter(t=>(st==='all'||t.status===st)&&(ch==='all'||t.channel===ch)&&(!q||`${t.customer} ${t.subject} ${t.email} ${t.last_message}`.toLowerCase().includes(q)));if(!rows.some(x=>x.id===selected))selected=rows[0]?.id||null;const open=tickets.filter(x=>x.status!=='resolved').length;$('#openCount').textContent=open;$('#metricOpen').textContent=open;$('#metricWaiting').textContent=tickets.filter(x=>x.status!=='resolved'&&x.last_sender==='customer').length;$('#resultCount').textContent=rows.length;$('#ticketList').innerHTML=rows.length?rows.map(t=>`<button class="ticket-row ${t.id===selected?'active':''}" data-ticket="${t.id}"><span class="avatar">${esc(t.customer[0]?.toUpperCase())}</span><span><span class="ticket-name">${esc(t.customer)}</span><small>${esc(t.subject)}</small><p>${esc(t.last_message)}</p></span><span class="ticket-time">${esc(t.channel)}</span></button>`).join(''):'<div class="empty">No conversations found.</div>';document.querySelectorAll('[data-ticket]').forEach(b=>b.onclick=()=>{selected=Number(b.dataset.ticket);render()});detail();customers()}function detail(){const t=tickets.find(x=>x.id===selected);if(!t){$('#ticketDetail').innerHTML='<div class="empty">Choose a conversation.</div>';$('#customerInfo').innerHTML='';return}$('#ticketDetail').innerHTML=`<div class="thread-head"><div><strong>${esc(t.subject)}</strong><small>${esc(t.customer)} · ${esc(t.channel)}</small></div><div class="thread-tools"><span class="badge honey">${esc(t.status)}</span><button id="statusButton">${t.status==='resolved'?'Reopen':'Resolve'}</button></div></div><div class="thread-stream">${t.messages.map(m=>`<div class="message ${m.sender==='agent'?'agent':''}"><div class="message-meta">${m.sender==='agent'?'Ahmed Abazaid':esc(t.customer)}</div><div class="message-bubble">${esc(m.body)}</div></div>`).join('')}</div><section class="ai-reply"><div class="ai-reply-head"><div><strong>✦ AI reply assist</strong><small>Ticket context goes to Gemini. Review before Send; nothing sends automatically.</small></div><button type="button" id="aiSuggestButton" class="ai-suggest-button" ${t.status==='resolved'?'disabled':''}>✦ Suggest reply</button></div><div id="aiStatus" class="ai-status" role="status" aria-live="polite" hidden></div><div id="aiDraftCard" class="ai-draft-card" hidden><div class="ai-draft-meta"><span id="aiTone"></span><span id="aiLanguage"></span></div><p id="aiDraftText" class="ai-draft-text"></p><p id="aiAgentNote" class="ai-agent-note"></p><button type="button" id="aiUseDraft" class="ai-use-button">Add draft to reply</button></div></section><form id="replyForm" class="reply-form"><textarea name="body" required placeholder="Write a reply…" ${t.status==='resolved'?'disabled':''}></textarea><button class="button amber small" ${t.status==='resolved'?'disabled':''}>Send reply →</button></form>`;$('#statusButton').onclick=async()=>{try{await api(`/tickets/${t.id}/status`,{method:'PATCH',body:JSON.stringify({status:t.status==='resolved'?'open':'resolved'})});await refresh()}catch(e){toast(e.message)}};$('#aiSuggestButton').onclick=async()=>{const button=$('#aiSuggestButton'),status=$('#aiStatus'),card=$('#aiDraftCard');button.disabled=true;button.textContent='Drafting…';status.hidden=true;card.hidden=true;const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),33000);try{const data=await api(`/tickets/${t.id}/ai-suggestion`,{method:'POST',body:JSON.stringify({}),signal:controller.signal});const d=data.suggestion;$('#aiDraftText').textContent=d.suggested_reply;$('#aiAgentNote').textContent=d.agent_note;$('#aiTone').textContent=d.tone;$('#aiLanguage').textContent=d.language;card.hidden=false}catch(err){const fallback='You can still write and send a reply manually.';status.textContent=err.name==='AbortError'?'Gemini is taking longer than expected. Your draft and conversation are unchanged. Try again or write a reply manually.':/conversation is unchanged|reply manually/i.test(err.message)?err.message:`${err.message} Your conversation is unchanged; ${fallback}`;status.hidden=false}finally{clearTimeout(timer);button.disabled=t.status==='resolved';button.textContent='✦ Suggest reply'}};$('#aiUseDraft').onclick=()=>{const box=$('#replyForm textarea'),draft=$('#aiDraftText').textContent;box.value=box.value.trim()?`${box.value.trim()}\n\n${draft}`:draft;box.focus();toast('Draft added. Review it before sending.')};$('#replyForm').onsubmit=async e=>{e.preventDefault();try{await api(`/tickets/${t.id}/replies`,{method:'POST',body:JSON.stringify({body:new FormData(e.currentTarget).get('body')})});await refresh();toast('Reply saved')}catch(err){toast(err.message)}};$('#customerInfo').innerHTML=`<div class="customer-top"><span class="customer-initial">${esc(t.customer[0]?.toUpperCase())}</span><strong>${esc(t.customer)}</strong><small>${esc(t.email)}</small></div><div class="customer-section"><h4>Ticket details</h4><p><span>Status</span><b>${esc(t.status)}</b></p><p><span>Channel</span><b>${esc(t.channel)}</b></p><p><span>Priority</span><b>${esc(t.priority||'Normal')}</b></p></div>`}function customers(){const m=new Map;tickets.forEach(t=>{if(!m.has(t.email))m.set(t.email,t)});$('#customerTable').innerHTML='<div class="customer-line header"><span>Name</span><span>Email</span><span>Channel</span><span>Tickets</span></div>'+[...m.values()].map(t=>`<div class="customer-line"><span>${esc(t.customer)}</span><span>${esc(t.email)}</span><span>${esc(t.channel)}</span><span>${tickets.filter(x=>x.email===t.email).length}</span></div>`).join('')}async function refresh(){try{tickets=(await api('/tickets')).tickets;render()}catch(e){toast('Backend unavailable. Run python server.py')}}['#searchBox','#channelFilter','#statusFilter'].forEach(s=>$(s).addEventListener(s==='#searchBox'?'input':'change',render));$('#requestForm').onsubmit=async e=>{e.preventDefault();try{const d=await api('/tickets',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.currentTarget)))});tickets.unshift(d.ticket);selected=d.ticket.id;$('#requestModal').classList.remove('open');e.currentTarget.reset();render();toast('Request added to inbox')}catch(err){toast(err.message)}};document.querySelectorAll('.plan-action').forEach(b=>b.onclick=async()=>{try{toast((await api('/trial',{method:'POST',body:JSON.stringify({plan:b.dataset.plan})})).message)}catch(e){toast(e.message)}});refresh();if(location.hash==='#request')$('#requestModal').classList.add('open');
+const $ = selector => document.querySelector(selector);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+let tickets = [];
+let selected = null;
+let language = localStorage.getItem('deskora-language') || 'en';
+let agentName = 'Support agent';
 
-fetch('/api/me').then(r=>r.json()).then(d=>{if(!d.user){location.replace('/login.html?next=%2Fworkspace.html');return}document.querySelector('#companyName').textContent=d.user.company;document.querySelector('#agentName').textContent=d.user.name;document.querySelector('.agent-avatar').textContent=d.user.name.split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase()}).catch(()=>{});document.querySelector('#signOutButton').onclick=async()=>{await fetch('/api/logout',{method:'POST'});location.href='/login.html'};
+const words = {
+  en: {
+    inbox: 'Inbox', customers: 'Customers', plans: 'Plans & billing', workspace: 'WORKSPACE', supportWorkspace: 'Support workspace',
+    trialTitle: '✳ Your 14-day trial', trialDescription: 'Explore the support workspace.', viewPlans: 'View plans ↗', member: 'Workspace member', signOut: 'Sign out', signOutTitle: 'Sign out', switchLanguage: 'Switch to Arabic', homeLabel: 'Deskora home',
+    localBackend: 'Local demo backend', backDeskora: '← Back to Deskora', mondayQueue: 'MONDAY · SUPPORT QUEUE', greeting: 'Good morning',
+    inboxDescription: 'Here’s what’s happening with your customer conversations.', newRequest: '＋ New request',
+    openConversations: 'OPEN CONVERSATIONS', awaitingYou: 'AWAITING YOUR REPLY', resolvedToday: 'RESOLVED TODAY', satisfaction: 'CUSTOMER SATISFACTION',
+    conversations: 'Conversations', stayUpdated: 'Stay on top of every customer message.', search: 'Search conversations…', allChannels: 'All channels', allStatuses: 'All statuses',
+    open: 'Open', resolved: 'Resolved', email: 'Email', whatsapp: 'WhatsApp', webForm: 'Web form', noConversations: 'No conversations found.',
+    chooseConversation: 'Choose a conversation.', reopen: 'Reopen', resolve: 'Resolve', ticketDetails: 'TICKET DETAILS', status: 'Status', channel: 'Channel', priority: 'Priority', normal: 'Normal',
+    aiTitle: '✦ AI reply assist', aiDescription: 'Ticket context goes to Gemini. Review the draft before sending; AI never sends it automatically.', suggestReply: '✦ Suggest reply', drafting: 'Drafting…',
+    useDraft: 'Add draft to reply', replyPlaceholder: 'Write a reply…', sendReply: 'Send reply →',
+    customerRequest: 'CUSTOMER REQUEST', requestTitle: 'How can we help?', requestDescription: 'Your request will be saved to the Deskora demo inbox.', customersDescription: 'People who have contacted your team.', billingDescription: 'Find your team’s right fit.', name: 'Name', emailLabel: 'Email', subject: 'Subject', message: 'Message',
+    submitRequest: 'Submit request', closeDialog: 'Close request form', starter: 'STARTER', growth: 'GROWTH', perAgentMonth: '/ agent / month',
+    starterDescription: 'For small teams getting support organized.', sharedInboxPlan: 'Shared inbox experience', bilingual: 'Arabic and English workspace', trialSelection: '14-day trial selection',
+    chooseStarter: 'Choose Starter', growthDescription: 'For teams building a stronger support operation.', everythingStarter: 'Everything in Starter', moreRoom: 'More room for your team', startTrial: 'Start free trial',
+    demoPlanNote: 'Demo plan selection only. No payment is collected.', tickets: 'Tickets',
+    aiTimeout: 'Gemini is taking longer than expected. Your conversation is unchanged; try again or write a reply manually.',
+    manualReply: 'You can still write and send a reply manually.', draftAdded: 'Draft added. Review it before sending.', replySaved: 'Reply saved', requestAdded: 'Request added to inbox',
+    backendUnavailable: 'Backend unavailable. Run python server.py.', serverError: 'The request could not be completed. Please try again.',
+    selectPlan: plan => `${plan} selected for the demo trial.`, weekdays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+  },
+  ar: {
+    inbox: 'صندوق الوارد', customers: 'العملاء', plans: 'الخطط والفوترة', workspace: 'مساحة العمل', supportWorkspace: 'مساحة دعم العملاء',
+    trialTitle: '✳ تجربتك لمدة 14 يومًا', trialDescription: 'استكشف مساحة دعم العملاء.', viewPlans: 'عرض الخطط ↗', member: 'عضو في مساحة العمل', signOut: 'تسجيل الخروج', signOutTitle: 'تسجيل الخروج', switchLanguage: 'التبديل إلى الإنجليزية', homeLabel: 'الصفحة الرئيسية لديسكورا',
+    localBackend: 'خادم تجريبي محلي', backDeskora: '← العودة إلى ديسكورا', mondayQueue: 'الإثنين · قائمة الدعم', greeting: 'صباح الخير',
+    inboxDescription: 'إليك آخر مستجدات محادثات العملاء.', newRequest: '＋ طلب جديد',
+    openConversations: 'المحادثات المفتوحة', awaitingYou: 'بانتظار ردك', resolvedToday: 'تم حلها اليوم', satisfaction: 'رضا العملاء',
+    conversations: 'المحادثات', stayUpdated: 'تابع رسائل العملاء أولًا بأول.', search: 'ابحث في المحادثات…', allChannels: 'كل القنوات', allStatuses: 'كل الحالات',
+    open: 'مفتوحة', resolved: 'تم الحل', email: 'البريد الإلكتروني', whatsapp: 'WhatsApp', webForm: 'نموذج الويب', noConversations: 'لم يتم العثور على محادثات.',
+    chooseConversation: 'اختر محادثة.', reopen: 'إعادة الفتح', resolve: 'حلّ الطلب', ticketDetails: 'تفاصيل التذكرة', status: 'الحالة', channel: 'القناة', priority: 'الأولوية', normal: 'عادية',
+    aiTitle: '✦ مساعد الرد بالذكاء الاصطناعي', aiDescription: 'يُستخدم سياق التذكرة لإنشاء مسودة عبر Gemini. راجعها قبل الإرسال؛ لا يرسل الذكاء الاصطناعي أي شيء تلقائيًا.', suggestReply: '✦ اقترح ردًا', drafting: 'جارٍ إعداد المسودة…',
+    useDraft: 'أضف المسودة إلى الرد', replyPlaceholder: 'اكتب ردًا…', sendReply: 'إرسال الرد ←',
+    customerRequest: 'طلب عميل', requestTitle: 'كيف يمكننا مساعدتك؟', requestDescription: 'سيُحفظ طلبك في صندوق الوارد التجريبي لديسكورا.', customersDescription: 'الأشخاص الذين تواصلوا مع فريقك.', billingDescription: 'اختر الخطة الأنسب لفريقك.', name: 'الاسم', emailLabel: 'البريد الإلكتروني', subject: 'الموضوع', message: 'الرسالة',
+    submitRequest: 'إرسال الطلب', closeDialog: 'إغلاق نموذج الطلب', starter: 'المبتدئة', growth: 'النمو', perAgentMonth: '/ لكل عضو / شهريًا',
+    starterDescription: 'للفرق الصغيرة التي تريد تنظيم الدعم.', sharedInboxPlan: 'صندوق وارد مشترك', bilingual: 'مساحة عمل بالعربية والإنجليزية', trialSelection: 'تجربة لمدة 14 يومًا',
+    chooseStarter: 'اختيار المبتدئة', growthDescription: 'للفرق التي تطور عمليات الدعم لديها.', everythingStarter: 'كل مزايا الخطة المبتدئة', moreRoom: 'مساحة أكبر لفريقك', startTrial: 'ابدأ التجربة المجانية',
+    demoPlanNote: 'اختيار الخطة للعرض التجريبي فقط. لا يتم تحصيل أي مبلغ.', tickets: 'التذاكر',
+    aiTimeout: 'استغرق Gemini وقتًا أطول من المتوقع. لم تتغير المحادثة؛ حاول مجددًا أو اكتب ردك يدويًا.',
+    manualReply: 'يمكنك كتابة الرد وإرساله يدويًا.', draftAdded: 'أُضيفت المسودة. راجعها قبل الإرسال.', replySaved: 'تم حفظ الرد', requestAdded: 'أُضيف الطلب إلى صندوق الوارد',
+    backendUnavailable: 'الخادم غير متاح. شغّل python server.py.', serverError: 'تعذر إكمال الطلب. حاول مرة أخرى.',
+    selectPlan: plan => `تم اختيار خطة ${plan} للتجربة.`, weekdays: ['الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد']
+  }
+};
+
+const text = key => words[language][key] ?? words.en[key] ?? key;
+function localizeValue(value) {
+  if (language !== 'ar') return value;
+  const map = { open: text('open'), resolved: text('resolved'), Normal: text('normal'), Email: text('email'), WhatsApp: text('whatsapp'), 'Web form': text('webForm') };
+  return map[value] || value;
+}
+function applyLanguage(next, persist = true) {
+  language = next === 'ar' ? 'ar' : 'en';
+  if (persist) localStorage.setItem('deskora-language', language);
+  document.documentElement.lang = language;
+  document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+  document.title = language === 'ar' ? 'مساحة عمل ديسكورا' : 'Deskora Workspace';
+  document.querySelectorAll('[data-copy]').forEach(element => {
+    const value = text(element.dataset.copy);
+    if (value !== element.dataset.copy) element.textContent = value;
+  });
+  document.querySelectorAll('[data-copy-placeholder]').forEach(element => { element.placeholder = text(element.dataset.copyPlaceholder); });
+  document.querySelectorAll('[data-copy-aria]').forEach(element => { element.setAttribute('aria-label', text(element.dataset.copyAria)); });
+  const languageButton = $('#appLanguageToggle');
+  languageButton.textContent = language === 'ar' ? 'English' : 'عربي';
+  languageButton.setAttribute('aria-label', text('switchLanguage'));
+  $('#appThemeToggle').setAttribute('aria-label', language === 'ar' ? 'تبديل الوضع الفاتح والداكن' : 'Toggle color theme');
+  $('#signOutButton').setAttribute('aria-label', text('signOut'));
+  $('#signOutButton').title = text('signOutTitle');
+  $('#appTitle').textContent = viewTitle(activeView());
+  updateGreeting();
+  render();
+  window.dispatchEvent(new CustomEvent('deskora:languagechange', { detail: { language } }));
+}
+function setTheme(value) { document.documentElement.dataset.theme = value; localStorage.setItem('deskora-theme', value); }
+const savedTheme = localStorage.getItem('deskora-theme');
+setTheme(savedTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+$('#appThemeToggle').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+$('#appLanguageToggle').addEventListener('click', () => applyLanguage(language === 'en' ? 'ar' : 'en'));
+window.addEventListener('storage', event => {
+  if (event.key === 'deskora-language') applyLanguage(event.newValue || 'en', false);
+  if (event.key === 'deskora-theme') document.documentElement.dataset.theme = event.newValue || 'light';
+});
+
+async function api(path, options = {}) {
+  const response = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }, ...options });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || text('serverError'));
+  return data;
+}
+function translateError(error) {
+  if (language !== 'ar') return error?.message || text('serverError');
+  const message = error?.message || '';
+  const known = [
+    [/Please sign in/i, 'serverError'], [/Invalid JSON body/i, 'serverError'], [/Enter your name, company/i, 'serverError'],
+    [/account already exists/i, 'serverError'], [/Email or password is incorrect/i, 'serverError'],
+    [/Enter a valid name, email, subject, message, and channel/i, 'serverError'], [/Invalid ticket id/i, 'serverError'],
+    [/Reply cannot be empty/i, 'serverError'], [/Ticket not found/i, 'serverError'], [/Choose a valid plan/i, 'serverError'],
+    [/Status must be open or resolved/i, 'serverError'], [/Server error/i, 'serverError']
+  ];
+  const item = known.find(([pattern]) => pattern.test(message));
+  return item ? text(item[1]) : text('serverError');
+}
+function toast(message) { const element = $('#toast'); element.textContent = message; element.classList.add('show'); setTimeout(() => element.classList.remove('show'), 2600); }
+function activeView() { return document.querySelector('.app-view:not([hidden])')?.id.replace('app', '').toLowerCase() || 'inbox'; }
+function viewTitle(key) { return text(key === 'billing' ? 'plans' : key); }
+function updateGreeting() {
+  const heading = $('#inboxTitle');
+  if (heading) heading.innerHTML = `${esc(text('greeting'))}, ${esc(agentName)} <em>✳</em>`;
+}
+
+const views = [...document.querySelectorAll('.app-view')];
+function switchView(key) {
+  const current = document.querySelector('.app-view:not([hidden])');
+  const next = $(`#app${key[0].toUpperCase()}${key.slice(1)}`);
+  if (!next || current === next) return;
+  if (current) {
+    current.classList.add('view-leaving');
+    current.setAttribute('aria-hidden', 'true');
+    setTimeout(() => { current.hidden = true; current.classList.remove('view-leaving'); }, 180);
+  }
+  next.hidden = false;
+  next.setAttribute('aria-hidden', 'false');
+  next.classList.add('view-entering');
+  requestAnimationFrame(() => requestAnimationFrame(() => next.classList.remove('view-entering')));
+  document.querySelectorAll('.side-link').forEach(button => button.classList.toggle('selected', button.dataset.appView === key));
+  $('#appTitle').textContent = viewTitle(key);
+}
+views.forEach(view => view.setAttribute('aria-hidden', String(view.hidden)));
+document.querySelectorAll('[data-app-view]').forEach(button => button.addEventListener('click', () => switchView(button.dataset.appView)));
+
+document.querySelectorAll('[data-action="request"]').forEach(button => button.addEventListener('click', () => {
+  $('#requestModal').classList.add('open'); $('#requestModal').setAttribute('aria-hidden', 'false'); $('#requestForm input')?.focus();
+}));
+function closeRequestModal() { $('#requestModal').classList.remove('open'); $('#requestModal').setAttribute('aria-hidden', 'true'); }
+$('#closeModal').addEventListener('click', closeRequestModal);
+$('#requestModal').addEventListener('click', event => { if (event.target.id === 'requestModal') closeRequestModal(); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && $('#requestModal').classList.contains('open')) closeRequestModal(); });
+
+function render() {
+  const query = $('#searchBox').value.trim().toLowerCase();
+  const channel = $('#channelFilter').value;
+  const status = $('#statusFilter').value;
+  const rows = tickets.filter(ticket => (status === 'all' || ticket.status === status) && (channel === 'all' || ticket.channel === channel) &&
+    (!query || `${ticket.customer} ${ticket.subject} ${ticket.email} ${ticket.last_message}`.toLowerCase().includes(query)));
+  if (!rows.some(ticket => ticket.id === selected)) selected = rows[0]?.id || null;
+  const openCount = tickets.filter(ticket => ticket.status !== 'resolved').length;
+  $('#openCount').textContent = openCount;
+  $('#metricOpen').textContent = openCount;
+  $('#metricWaiting').textContent = tickets.filter(ticket => ticket.status !== 'resolved' && ticket.last_sender === 'customer').length;
+  $('#resultCount').textContent = rows.length;
+  $('#ticketList').innerHTML = rows.length ? rows.map(ticket => `
+    <button class="ticket-row ${ticket.id === selected ? 'active' : ''}" data-ticket="${ticket.id}">
+      <span class="avatar">${esc(ticket.customer[0]?.toUpperCase())}</span><span><span class="ticket-name">${esc(ticket.customer)}</span>
+      <small>${esc(ticket.subject)}</small><p>${esc(ticket.last_message)}</p></span><span class="ticket-time">${esc(localizeValue(ticket.channel))}</span>
+    </button>`).join('') : `<div class="empty">${esc(text('noConversations'))}</div>`;
+  document.querySelectorAll('[data-ticket]').forEach(button => button.addEventListener('click', () => { selected = Number(button.dataset.ticket); render(); }));
+  renderDetail();
+  renderCustomers();
+}
+
+function renderDetail() {
+  const ticket = tickets.find(item => item.id === selected);
+  if (!ticket) { $('#ticketDetail').innerHTML = `<div class="empty">${esc(text('chooseConversation'))}</div>`; $('#customerInfo').innerHTML = ''; return; }
+  const resolved = ticket.status === 'resolved';
+  const displayStatus = localizeValue(ticket.status);
+  $('#ticketDetail').innerHTML = `
+    <div class="thread-head"><div><strong>${esc(ticket.subject)}</strong><small>${esc(ticket.customer)} · ${esc(localizeValue(ticket.channel))}</small></div>
+      <div class="thread-tools"><span class="badge honey">${esc(displayStatus)}</span><button id="statusButton">${esc(text(resolved ? 'reopen' : 'resolve'))}</button></div></div>
+    <div class="thread-stream">${ticket.messages.map(message => `<div class="message ${message.sender === 'agent' ? 'agent' : ''}"><div class="message-meta">${message.sender === 'agent' ? esc(agentName) : esc(ticket.customer)}</div><div class="message-bubble">${esc(message.body)}</div></div>`).join('')}</div>
+    <section class="ai-reply"><div class="ai-reply-head"><div><strong>${esc(text('aiTitle'))}</strong><small>${esc(text('aiDescription'))}</small></div><button type="button" id="aiSuggestButton" class="ai-suggest-button" ${resolved ? 'disabled' : ''}>${esc(text('suggestReply'))}</button></div>
+      <div id="aiStatus" class="ai-status" role="status" aria-live="polite" hidden></div><div id="aiDraftCard" class="ai-draft-card" hidden><div class="ai-draft-meta"><span id="aiTone"></span><span id="aiLanguage"></span></div><p id="aiDraftText" class="ai-draft-text"></p><p id="aiAgentNote" class="ai-agent-note"></p><button type="button" id="aiUseDraft" class="ai-use-button">${esc(text('useDraft'))}</button></div>
+    </section><form id="replyForm" class="reply-form"><textarea name="body" required placeholder="${esc(text('replyPlaceholder'))}" ${resolved ? 'disabled' : ''}></textarea><button class="button amber small" ${resolved ? 'disabled' : ''}>${esc(text('sendReply'))}</button></form>`;
+  $('#statusButton').addEventListener('click', async () => {
+    try { await api(`/tickets/${ticket.id}/status`, { method: 'PATCH', body: JSON.stringify({ status: resolved ? 'open' : 'resolved' }) }); await refresh(); }
+    catch (error) { toast(translateError(error)); }
+  });
+  $('#aiSuggestButton').addEventListener('click', async () => {
+    const button = $('#aiSuggestButton'); const status = $('#aiStatus'); const card = $('#aiDraftCard');
+    button.disabled = true; button.textContent = text('drafting'); status.hidden = true; card.hidden = true;
+    const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 33000);
+    try {
+      const data = await api(`/tickets/${ticket.id}/ai-suggestion`, { method: 'POST', body: JSON.stringify({}), signal: controller.signal });
+      const draft = data.suggestion;
+      $('#aiDraftText').textContent = draft.suggested_reply;
+      $('#aiAgentNote').textContent = draft.agent_note;
+      $('#aiTone').textContent = `${language === 'ar' ? 'النبرة' : 'Tone'}: ${draft.tone}`;
+      $('#aiLanguage').textContent = `${language === 'ar' ? 'اللغة' : 'Language'}: ${draft.language}`;
+      card.hidden = false;
+    } catch (error) {
+      status.textContent = error.name === 'AbortError' ? text('aiTimeout') : `${translateError(error)} ${text('manualReply')}`;
+      status.hidden = false;
+    } finally { clearTimeout(timer); button.disabled = resolved; button.textContent = text('suggestReply'); }
+  });
+  $('#aiUseDraft').addEventListener('click', () => {
+    const box = $('#replyForm textarea'); const draft = $('#aiDraftText').textContent;
+    box.value = box.value.trim() ? `${box.value.trim()}\n\n${draft}` : draft;
+    box.focus(); toast(text('draftAdded'));
+  });
+  $('#replyForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    try { await api(`/tickets/${ticket.id}/replies`, { method: 'POST', body: JSON.stringify({ body: new FormData(event.currentTarget).get('body') }) }); await refresh(); toast(text('replySaved')); }
+    catch (error) { toast(translateError(error)); }
+  });
+  $('#customerInfo').innerHTML = `<div class="customer-top"><span class="customer-initial">${esc(ticket.customer[0]?.toUpperCase())}</span><strong>${esc(ticket.customer)}</strong><small>${esc(ticket.email)}</small></div>
+    <div class="customer-section"><h4>${esc(text('ticketDetails'))}</h4><p><span>${esc(text('status'))}</span><b>${esc(displayStatus)}</b></p><p><span>${esc(text('channel'))}</span><b>${esc(localizeValue(ticket.channel))}</b></p><p><span>${esc(text('priority'))}</span><b>${esc(localizeValue(ticket.priority || 'Normal'))}</b></p></div>`;
+}
+
+function renderCustomers() {
+  const uniqueCustomers = new Map();
+  tickets.forEach(ticket => { if (!uniqueCustomers.has(ticket.email)) uniqueCustomers.set(ticket.email, ticket); });
+  $('#customerTable').innerHTML = `<div class="customer-line header"><span>${esc(text('name'))}</span><span>${esc(text('emailLabel'))}</span><span>${esc(text('channel'))}</span><span>${esc(text('tickets'))}</span></div>` +
+    [...uniqueCustomers.values()].map(ticket => `<div class="customer-line"><span>${esc(ticket.customer)}</span><span>${esc(ticket.email)}</span><span>${esc(localizeValue(ticket.channel))}</span><span>${tickets.filter(item => item.email === ticket.email).length}</span></div>`).join('');
+}
+
+async function refresh() {
+  try { tickets = (await api('/tickets')).tickets; render(); }
+  catch { toast(text('backendUnavailable')); }
+}
+['#searchBox', '#channelFilter', '#statusFilter'].forEach(selector => $(selector).addEventListener(selector === '#searchBox' ? 'input' : 'change', render));
+$('#requestForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    const result = await api('/tickets', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))) });
+    tickets.unshift(result.ticket); selected = result.ticket.id; closeRequestModal(); event.currentTarget.reset(); render(); toast(text('requestAdded'));
+  } catch (error) { toast(translateError(error)); }
+});
+document.querySelectorAll('.plan-action').forEach(button => button.addEventListener('click', async () => {
+  try { await api('/trial', { method: 'POST', body: JSON.stringify({ plan: button.dataset.plan }) }); toast(words[language].selectPlan(button.dataset.plan)); }
+  catch (error) { toast(translateError(error)); }
+}));
+$('#signOutButton').addEventListener('click', async () => { await fetch('/api/logout', { method: 'POST' }); location.href = '/login.html'; });
+
+applyLanguage(language, false);
+fetch('/api/me').then(response => response.json()).then(data => {
+  if (!data.user) { location.replace('/login.html?next=%2Fworkspace.html'); return; }
+  agentName = data.user.name;
+  $('#companyName').textContent = data.user.company;
+  $('#agentName').textContent = agentName;
+  $('.agent-avatar').textContent = agentName.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase();
+  updateGreeting();
+}).catch(() => {});
+if (location.hash === '#request') { $('#requestModal').classList.add('open'); $('#requestModal').setAttribute('aria-hidden', 'false'); }
+refresh();
