@@ -374,3 +374,12 @@ html[dir="rtl"] #appBilling .billing-plans .plan-card ul{padding-inline-start:1.
 .auth-header-actions .auth-language-toggle,.auth-header-actions #loginThemeToggle{transition:color .2s ease,background-color .2s ease,border-color .2s ease,box-shadow .2s ease,transform .2s ease}
 html,body,.site-header,body>main,body>footer,.app-shell,.app-sidebar,.app-topbar{transition:background-color .2s ease,color .2s ease,border-color .2s ease}
 @media(prefers-reduced-motion:reduce){.site-header nav #themeToggle,.site-header nav #languageToggle,.auth-header-actions #loginThemeToggle,.auth-header-actions #authLanguageToggle,.workspace-page .top-tools #appThemeToggle,.workspace-page .top-tools #appLanguageToggle,.auth-header-actions .auth-language-toggle{transition:none}}
+
+.reply-form{grid-template-columns:minmax(0,1fr)}
+.tone-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.tone-actions button:disabled{opacity:.6;cursor:default}
+#tonePanel{margin:0;border-inline-start:3px solid #6559ed}
+#tonePreview strong{display:block;font-size:12px;margin:12px 0 5px;color:#5044d6}
+html[data-theme=dark] #tonePreview strong{color:#d2ccff}
+#toneRevision{max-height:15rem;overflow:auto;margin-bottom:12px}
+@media(prefers-reduced-motion:reduce){.tone-actions button{transition:none;transform:none}}

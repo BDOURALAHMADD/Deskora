@@ -7,6 +7,9 @@ let agentName = 'Support agent';
 
 const words = {
   en: {
+    checkTone: 'Check tone', checkingTone: 'Checking tone…', emptyTone: 'Write a reply before checking tone.',
+    useTone: 'Use improved reply', keepTone: 'Keep original', tonePreview: 'Suggested revision · Review before sending',
+    toneHint: 'Send this draft to Gemini for a tone check', toneError: 'Tone check failed. Your draft is unchanged.',
     inbox: 'Inbox', customers: 'Customers', plans: 'Plans & billing', workspace: 'WORKSPACE', supportWorkspace: 'Support workspace',
     trialTitle: '✳ Your 14-day trial', trialDescription: 'Explore the support workspace.', viewPlans: 'View plans ↗', member: 'Workspace member', signOut: 'Sign out', signOutTitle: 'Sign out', switchLanguage: 'Switch to Arabic', homeLabel: 'Deskora home',
     localBackend: 'Local demo backend', backDeskora: '← Back to Deskora', mondayQueue: 'MONDAY · SUPPORT QUEUE', greeting: 'Good morning',
@@ -28,6 +31,10 @@ const words = {
     selectPlan: plan => `${plan} selected for the demo trial.`, weekdays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
   },
   ar: {
+    checkTone: 'تحقق من النبرة', checkingTone: 'جارٍ التحقق من النبرة…', emptyTone: 'اكتب ردًا قبل التحقق من النبرة.',
+    useTone: 'استخدم الرد المحسّن', keepTone: 'احتفظ بالأصل', tonePreview: 'صياغة مقترحة · راجعها قبل الإرسال',
+    toneHint: 'أرسل المسودة إلى Gemini للتحقق من النبرة', toneError: 'تعذر التحقق من النبرة. لم تتغير المسودة.',
+    Professional: 'احترافية', 'Needs Improvement': 'تحتاج إلى تحسين', Unprofessional: 'غير احترافية',
     inbox: 'صندوق الوارد', customers: 'العملاء', plans: 'الخطط والفوترة', workspace: 'مساحة العمل', supportWorkspace: 'مساحة دعم العملاء',
     trialTitle: '✳ تجربتك لمدة 14 يومًا', trialDescription: 'استكشف مساحة دعم العملاء.', viewPlans: 'عرض الخطط ↗', member: 'عضو في مساحة العمل', signOut: 'تسجيل الخروج', signOutTitle: 'تسجيل الخروج', switchLanguage: 'التبديل إلى الإنجليزية', homeLabel: 'الصفحة الرئيسية لديسكورا',
     localBackend: 'خادم تجريبي محلي', backDeskora: '← العودة إلى ديسكورا', mondayQueue: 'الإثنين · قائمة الدعم', greeting: 'صباح الخير',
@@ -166,6 +173,68 @@ function render() {
   renderCustomers();
 }
 
+function bindToneCheck(form, ticketId) {
+  const box = form.elements.body;
+  const check = form.querySelector('#checkTone');
+  const panel = form.querySelector('#tonePanel');
+  const status = form.querySelector('#toneResult');
+  const preview = form.querySelector('#tonePreview');
+  const revision = form.querySelector('#toneRevision');
+  let request;
+  let original;
+
+  function reset() {
+    request?.abort();
+    request = null;
+    panel.hidden = preview.hidden = true;
+    check.disabled = box.disabled;
+    check.textContent = text('checkTone');
+  }
+  box.addEventListener('input', reset);
+  form.addEventListener('submit', reset);
+  form.querySelector('#keepTone').onclick = () => { reset(); box.focus(); };
+  form.querySelector('#useTone').onclick = () => {
+    if (box.value === original) box.value = revision.textContent;
+    reset();
+    box.focus();
+  };
+  check.onclick = async () => {
+    reset();
+    original = box.value;
+    panel.hidden = false;
+    if (!original.trim()) {
+      status.textContent = text('emptyTone');
+      box.focus();
+      return;
+    }
+    const controller = new AbortController();
+    request = controller;
+    const timer = setTimeout(() => controller.abort(), 65000);
+    check.disabled = true;
+    check.textContent = status.textContent = text('checkingTone');
+    try {
+      const result = await api(`/tickets/${ticketId}/tone-check`, {
+        method: 'POST', body: JSON.stringify({ body: original }), signal: controller.signal
+      });
+      if (request !== controller || !form.isConnected || box.value !== original) return;
+      if (!result.tone || !result.explanation) throw new Error(text('toneError'));
+      status.textContent = `${text(result.tone)} — ${result.explanation}`;
+      revision.textContent = result.improved_reply;
+      preview.hidden = !result.improved_reply;
+    } catch (error) {
+      if (request === controller) status.textContent = error.name === 'AbortError' ? text('aiTimeout')
+        : language === 'ar' || error instanceof TypeError ? text('toneError') : translateError(error);
+    } finally {
+      clearTimeout(timer);
+      if (request === controller) {
+        request = null;
+        check.disabled = false;
+        check.textContent = text('checkTone');
+      }
+    }
+  };
+}
+
 function renderDetail() {
   const ticket = tickets.find(item => item.id === selected);
   if (!ticket) { $('#ticketDetail').innerHTML = `<div class="empty">${esc(text('chooseConversation'))}</div>`; $('#customerInfo').innerHTML = ''; return; }
@@ -177,7 +246,24 @@ function renderDetail() {
     <div class="thread-stream">${ticket.messages.map(message => `<div class="message ${message.sender === 'agent' ? 'agent' : ''}"><div class="message-meta">${message.sender === 'agent' ? esc(agentName) : esc(ticket.customer)}</div><div class="message-bubble">${esc(message.body)}</div></div>`).join('')}</div>
     <section class="ai-reply"><div class="ai-reply-head"><div><strong>${esc(text('aiTitle'))}</strong><small>${esc(text('aiDescription'))}</small></div><button type="button" id="aiSuggestButton" class="ai-suggest-button" ${resolved ? 'disabled' : ''}>${esc(text('suggestReply'))}</button></div>
       <div id="aiStatus" class="ai-status" role="status" aria-live="polite" hidden></div><div id="aiDraftCard" class="ai-draft-card" hidden><div class="ai-draft-meta"><span id="aiTone"></span><span id="aiLanguage"></span></div><p id="aiDraftText" class="ai-draft-text"></p><p id="aiAgentNote" class="ai-agent-note"></p><button type="button" id="aiUseDraft" class="ai-use-button">${esc(text('useDraft'))}</button></div>
-    </section><form id="replyForm" class="reply-form"><textarea name="body" required placeholder="${esc(text('replyPlaceholder'))}" ${resolved ? 'disabled' : ''}></textarea><button class="button amber small" ${resolved ? 'disabled' : ''}>${esc(text('sendReply'))}</button></form>`;
+    </section><form id="replyForm" class="reply-form"><textarea name="body" required placeholder="${esc(text('replyPlaceholder'))}" ${resolved ? 'disabled' : ''}></textarea>
+      <div class="tone-actions">
+        <button type="button" id="checkTone" class="ai-use-button" title="${text('toneHint')}" ${resolved ? 'disabled' : ''}>${text('checkTone')}</button>
+        <button class="button amber small" ${resolved ? 'disabled' : ''}>${esc(text('sendReply'))}</button>
+      </div>
+      <div id="tonePanel" class="ai-draft-card" hidden>
+        <p id="toneResult" class="ai-draft-text" role="status" dir="auto"></p>
+        <div id="tonePreview" hidden>
+          <strong>${text('tonePreview')}</strong>
+          <p id="toneRevision" class="ai-draft-text" dir="auto"></p>
+          <div class="tone-actions">
+            <button type="button" id="useTone" class="ai-suggest-button">${text('useTone')}</button>
+            <button type="button" id="keepTone" class="ai-use-button">${text('keepTone')}</button>
+          </div>
+        </div>
+      </div>
+    </form>`;
+  bindToneCheck($('#replyForm'), ticket.id);
   $('#statusButton').addEventListener('click', async () => {
     try { await api(`/tickets/${ticket.id}/status`, { method: 'PATCH', body: JSON.stringify({ status: resolved ? 'open' : 'resolved' }) }); await refresh(); }
     catch (error) { toast(translateError(error)); }
@@ -202,6 +288,7 @@ function renderDetail() {
   $('#aiUseDraft').addEventListener('click', () => {
     const box = $('#replyForm textarea'); const draft = $('#aiDraftText').textContent;
     box.value = box.value.trim() ? `${box.value.trim()}\n\n${draft}` : draft;
+    box.dispatchEvent(new Event('input'));
     box.focus(); toast(text('draftAdded'));
   });
   $('#replyForm').addEventListener('submit', async event => {
