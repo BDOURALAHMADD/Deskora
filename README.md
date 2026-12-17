@@ -16,10 +16,30 @@ Deskora now includes a public landing page, account creation and sign-in, and a 
 
 ### Run locally
 
-Requires Python 3. Run `python server.py`, then open `http://localhost:8000` in your browser. The server creates `deskora.sqlite3` locally and seeds sample conversations on first run. Use **Create account** to make a workspace, or use the seeded demo login:
+Run `python3 server.py` on macOS or `python server.py` on Windows from the project folder. Open [Sign in](http://localhost:8000/login.html). Check the authentication mode printed in the terminal. Restart the server after changing the configuration.
 
-- Email: `admin@deskora.local`
-- Password: `Deskora2026!`
+#### Supabase Auth
+
+Enable the Email provider in Supabase. For local confirmation links set Site URL to `http://localhost:8000`. Add these two settings to the ignored `.env` file next to `server.py` on each developer's machine. Replace both placeholders with values for the same project.
+
+```dotenv
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_<your-public-key>
+```
+
+Use the publishable key only. Keep database passwords, secret keys and service role keys out of the application. If either setting is present, authentication uses Supabase exclusively. A missing or invalid value results in an error.
+
+Sign in with an existing confirmed user or choose **Create account**. If confirmation is required, follow the email link and sign in. Supabase's [default email service](https://supabase.com/docs/guides/auth/auth-smtp) restricts recipients and volume. Configure SMTP for external recipients.
+
+Supabase stores identities. The server keeps an expiring Deskora session in memory for up to one hour or until logout or restart. Each user has a separate inbox on each installation, keyed by project and user ID. Company names are display labels. Tickets and trials remain in local SQLite. Sharing an inbox across devices, employee invitations, and password recovery require further work.
+
+#### SQLite demo
+
+Leave both Supabase variables unset to use the local demo. The server creates `deskora.sqlite3` and seeds example conversations on first run. Choose **Use demo account** on the login page. Only use synthetic data in this mode.
+
+#### Authentication checks
+
+Run `python3 -m unittest discover -s tests -v`. These tests simulate Supabase and use temporary databases. To verify your actual project, confirm the terminal shows `Authentication: Supabase`, sign in with a confirmed test user, reload the workspace and sign out. Reopening `/workspace.html` should return you to sign-in.
 
 ### Gemini reply suggestions
 
@@ -32,12 +52,12 @@ python server.py
 
 In an open ticket, choose **Suggest reply**. Deskora sends the ticket subject and conversation to Gemini and validates a structured JSON draft containing a suggested reply, language, tone and short agent note. Review it and choose **Add draft to reply** to place it in the composer. The agent must still review it and press **Send**; generation never sends or saves a message. If the key is missing, Gemini is slow or the request fails, Deskora shows a recoverable error and the normal reply composer remains available.
 
-The backend stores accounts, customer requests, messages, ticket statuses, and trial selections in SQLite. Passwords are salted and hashed; workplace APIs require a signed-in session and ticket queries are scoped to that account's company. The WhatsApp and email items are sample inbox conversations; external channel delivery, payment processing, password recovery, and production deployment/monitoring still need provider credentials and deployment configuration.
+Workspace APIs require a signed-in session. The WhatsApp and email items are sample inbox conversations; external channel delivery, payment processing, password recovery, and production deployment/monitoring still need provider credentials and deployment configuration.
 
 ## Build plan and acceptance
 
 1. **Main page:** explain Deskora, show the shared inbox preview, channels, plans, and clear sign-up/sign-in actions. Follow the visual direction of [Steep](https://steep.app/) with editorial type, a spacious layout, layered product preview, and reduced-motion-aware 3D hover and entrance transitions.
 2. **Login page:** offer sign-in and account creation, validate inputs, show useful errors, keep password fields accessible, and redirect into the workspace after successful authentication.
 3. **Workplace:** require a session; show the message index in one inbox, filter by channel/status and search customer or message text, inspect customer history, submit requests, reply, and resolve/reopen tickets. Plan selection is saved to the demo backend.
-4. **Backend:** persist account, tenant, customer, ticket, message, and trial data in SQLite; hash passwords and scope workspace API operations by company. Seed a demo tenant for first-run exploration.
+4. **Backend:** authenticate through Supabase when configured, keep workspace data scoped to its owner and support the standalone SQLite demo.
 5. **Acceptance checks:** create a workspace; sign in/out; confirm direct workspace access redirects when signed out; verify tickets, replies, status changes, request submission and plan selection survive reload; check mobile and reduced-motion presentation. Production launch additionally needs live email/WhatsApp providers, payment provider setup, secure deployment, monitoring, and load testing against the Trello 10,000-ticket and 99.9% availability targets.

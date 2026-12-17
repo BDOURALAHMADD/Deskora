@@ -18,6 +18,12 @@ const authCopy = {
     footerTagline: 'Customer support, brought together.', copyright: '© Deskora · Demo workspace',
     submitLogin: 'Sign in', submitSignup: 'Create workspace', signingIn: 'Signing in…', creating: 'Creating workspace…',
     languageButton: 'عربي', languageLabel: 'Switch to Arabic', homeLabel: 'Deskora home', pageTitle: 'Sign in — Deskora', genericError: 'Unable to continue. Please try again.',
+    authConfig: 'Check the Supabase URL and publishable key in the server settings.',
+    authRateLimit: 'Too many attempts. Please try again later.',
+    authUnavailable: 'The sign-in service is unavailable. Please try again.',
+    confirmEmail: 'Check your inbox to confirm your email, then sign in.',
+    emailConfirmed: 'Email confirmed. Sign in to open your workspace.',
+    invalidLink: 'This email link is invalid or has expired.',
     incorrectCredentials: 'Email or password is incorrect.', existingAccount: 'An account already exists for this email.', signupError: 'Enter your name, company, valid email, and a password with at least 8 characters.'
   },
   ar: {
@@ -35,9 +41,21 @@ const authCopy = {
     footerTagline: 'دعم العملاء، في مكان واحد.', copyright: '© ديسكورا · مساحة تجريبية',
     submitLogin: 'تسجيل الدخول', submitSignup: 'إنشاء مساحة العمل', signingIn: 'جارٍ تسجيل الدخول…', creating: 'جارٍ إنشاء مساحة العمل…',
     languageButton: 'English', languageLabel: 'التبديل إلى الإنجليزية', homeLabel: 'الصفحة الرئيسية لديسكورا', pageTitle: 'تسجيل الدخول — ديسكورا', genericError: 'تعذر المتابعة. حاول مرة أخرى.',
+    authConfig: 'تحقق من رابط Supabase والمفتاح العام في إعدادات الخادم.',
+    authRateLimit: 'محاولات كثيرة. حاول مرة أخرى لاحقًا.',
+    authUnavailable: 'خدمة تسجيل الدخول غير متاحة حاليًا. حاول مجددًا.',
+    confirmEmail: 'افتح بريدك الإلكتروني لتأكيد الحساب، ثم سجّل الدخول.',
+    emailConfirmed: 'تم تأكيد البريد الإلكتروني. سجّل الدخول لفتح مساحة عملك.',
+    invalidLink: 'رابط البريد الإلكتروني غير صالح أو انتهت صلاحيته.',
     incorrectCredentials: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.', existingAccount: 'يوجد حساب مسجل بهذا البريد الإلكتروني.', signupError: 'أدخل اسمك واسم الشركة وبريدًا إلكترونيًا صالحًا وكلمة مرور من 8 أحرف على الأقل.'
   }
 };
+
+let notice = '';
+function showNotice(key) {
+  notice = key;
+  $('#authMessage').textContent = key ? authCopy[language][key] : '';
+}
 
 function translateAuth() {
   const copy = authCopy[language];
@@ -60,7 +78,11 @@ function translateAuth() {
   $('#nameField input').placeholder = copy.namePlaceholder;
   $('#companyField input').placeholder = copy.companyPlaceholder;
   $('input[name="email"]').placeholder = copy.emailPlaceholder;
-  $('input[name="password"]').placeholder = copy.passwordPlaceholder;
+  const password = $('#authForm').elements.password;
+  password.placeholder = mode === 'signup' ? copy.passwordPlaceholder : copy.password;
+  password.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+  password.minLength = mode === 'signup' ? 8 : 1;
+  if (notice) $('#authMessage').textContent = copy[notice];
   const heading = $('#authHeading');
   heading.querySelector('h2').textContent = mode === 'login' ? copy.welcome : copy.signupTitle;
   heading.querySelector('p').textContent = mode === 'login' ? copy.loginHint : copy.signupHint;
@@ -84,7 +106,7 @@ function setMode(next, animate = true) {
   $('#companyField').hidden = mode === 'login';
   $('#nameField input').required = mode === 'signup';
   $('#companyField input').required = mode === 'signup';
-  $('#authMessage').textContent = '';
+  showNotice('');
   translateAuth();
   if (animate) {
     const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -132,15 +154,28 @@ $('#authForm').onsubmit = async event => {
   const button = $('.auth-submit');
   const copy = authCopy[language];
   button.disabled = true;
+  const tabs = document.querySelectorAll('[data-auth-mode], #fillDemo');
+  tabs.forEach(tab => { tab.disabled = true; });
   button.textContent = mode === 'login' ? copy.signingIn : copy.creating;
-  $('#authMessage').textContent = '';
+  showNotice('');
   try {
     const body = Object.fromEntries(new FormData(event.currentTarget));
     const response = await fetch(`/api/${mode === 'login' ? 'login' : 'signup'}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
     });
     const data = await response.json();
-    if (!response.ok) throw Error(data.error || 'Unable to continue.');
+    if (!response.ok) {
+      const known = ['authConfig', 'authRateLimit', 'authUnavailable', 'confirmEmail', 'signupError', 'incorrectCredentials'];
+      const fallback = { 400: 'signupError', 401: 'incorrectCredentials', 409: 'existingAccount' };
+      showNotice(known.includes(data.code) ? data.code : fallback[response.status] || 'genericError');
+      return;
+    }
+    if (data.confirmation_required) {
+      $('#authForm').elements.password.value = '';
+      setMode('login');
+      showNotice('confirmEmail');
+      return;
+    }
     const pendingPlan = sessionStorage.getItem('deskora-pending-plan');
     if (pendingPlan) {
       await fetch('/api/trial', {
@@ -150,17 +185,11 @@ $('#authForm').onsubmit = async event => {
       sessionStorage.removeItem('deskora-pending-plan');
     }
     const next = new URLSearchParams(location.search).get('next');
-    location.href = next && next.startsWith('/') && !next.startsWith('//') ? next : '/workspace.html';
-  } catch (error) {
-    const message = error.message || '';
-    const isArabic = language === 'ar';
-    $('#authMessage').textContent = /email or password is incorrect/i.test(message)
-      ? (isArabic ? copy.incorrectCredentials : message)
-      : /account already exists/i.test(message)
-        ? (isArabic ? copy.existingAccount : message)
-        : /enter your name, company/i.test(message)
-          ? (isArabic ? copy.signupError : message)
-          : (isArabic ? copy.genericError : message || copy.genericError);
+    location.href = ['/workspace.html', '/workspace.html#request'].includes(next) ? next : '/workspace.html';
+  } catch {
+    showNotice('genericError');
+  } finally {
+    tabs.forEach(tab => { tab.disabled = false; });
     button.disabled = false;
     translateAuth();
   }
@@ -168,5 +197,9 @@ $('#authForm').onsubmit = async event => {
 
 translateAuth();
 fetch('/api/me').then(response => response.json()).then(data => {
-  if (data.user) location.replace('/workspace.html');
-}).catch(() => {});
+  if (data.user) return location.replace('/workspace.html');
+  $('.demo-login').hidden = data.auth !== 'local';
+  const status = new URLSearchParams(location.search).get('confirmation');
+  if (status === 'complete') showNotice('emailConfirmed');
+  if (status === 'failed') showNotice('invalidLink');
+}).catch(() => showNotice('authUnavailable'));
