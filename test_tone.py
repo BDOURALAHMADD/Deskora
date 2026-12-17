@@ -5,6 +5,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -16,7 +17,9 @@ class ToneTests(unittest.TestCase):
     def setUp(self):
         tmp = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))
         self.enterContext(patch.object(server, 'DB', Path(tmp)/'test.sqlite3'))
-        self.enterContext(patch.object(server, 'SESSIONS', {'demo': 1}))
+        self.enterContext(patch.object(server, 'AUTH', None))  # Seed the demo inbox even with local Supabase settings.
+        session = server.Session({'id': 'demo'}, 'Northstar Studio', '', time.monotonic()+120)
+        self.enterContext(patch.object(server, 'SESSIONS', {'demo': session}))
         self.enterContext(patch.dict(os.environ, GEMINI_API_KEY='mock', GEMINI_MODEL='test-model'))
         self.provider = self.enterContext(patch.object(server.urllib.request, 'urlopen'))
         server.init()

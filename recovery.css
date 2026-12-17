@@ -1,0 +1,38 @@
+#forgotLink, .recovery-link {
+  color: #5146c7;
+  font-size: 14px;
+  font-weight: 600;
+  align-self: flex-end;
+}
+#forgotLink:hover, .recovery-link:hover { text-decoration: underline; }
+#forgotLink:focus-visible, .recovery a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+html[data-theme=dark] #forgotLink, html[data-theme=dark] .recovery-link { color: #bcb6ff; }
+.recovery main {
+  min-height: calc(100vh - 90px);
+  display: grid;
+  place-items: center;
+  padding: 24px 5vw 10vh;
+}
+.recovery .auth-card { width: min(100%, 448px); min-width: 0; }
+.recovery-icon {
+  display: grid;
+  place-items: center;
+  color: #574adc;
+  background: #efeeff;
+  border-radius: 16px;
+  width: 54px;
+  height: 54px;
+}
+.recovery-icon svg { width: 27px; }
+.recovery [hidden], .recovery #error:empty { display: none !important; }
+.recovery h1 { font-size: clamp(24px, 5vw, 32px); line-height: 1.3; margin: 20px 0 10px; }
+.recovery h1[tabindex="-1"]:focus { outline: none; }
+.recovery #description, .recovery #error { font-size: 15px; line-height: 1.65; }
+.recovery #description { color: #59617a; margin-bottom: 24px; }
+.recovery #error { color: #a63325; margin: 12px 0 0; }
+html[data-theme=dark] .recovery #description { color: #c3c7dc; }
+html[data-theme=dark] .recovery #error { color: #ffb4ad; }
+.recovery a.recovery-link { display: block; margin-top: 19px; text-align: center; }
+.recovery #back.button { display: flex; width: 100%; }
+.recovery .auth-card form input { border: 1px solid #bbc0d1; font-size: 16px; }
+.recovery .auth-card form label { color: #414967; }

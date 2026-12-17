@@ -1,3 +1,12 @@
+// Supabase returns signup confirmations to the configured Site URL.
+// Clear the fragment immediately. Deskora establishes its own session on sign-in.
+const callback = new URLSearchParams(location.hash.slice(1));
+if (callback.get('type') === 'signup' || callback.has('error_code')) {
+  const confirmed = callback.get('type') === 'signup' && callback.has('access_token');
+  history.replaceState(null, '', location.pathname);
+  location.replace('/login.html?confirmation=' + (confirmed ? 'complete' : 'failed'));
+}
+
 const $ = selector => document.querySelector(selector);
 let lang = localStorage.getItem('deskora-language') || 'en';
 
