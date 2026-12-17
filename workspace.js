@@ -4,12 +4,24 @@ let tickets = [];
 let selected = null;
 let language = localStorage.getItem('deskora-language') || 'en';
 let agentName = 'Support agent';
+const sentimentCache = new Map();
+const sentimentErrors = new Map();
+let sentimentBlockedError = null;
+let sentimentInFlight = null;
+let sentimentQueueToken = 0;
+let sentimentQueueRunning = false;
+let visibleTickets = [];
 
 const words = {
   en: {
     checkTone: 'Check tone', checkingTone: 'Checking tone…', emptyTone: 'Write a reply before checking tone.',
     useTone: 'Use improved reply', keepTone: 'Keep original', tonePreview: 'Suggested revision · Review before sending',
     toneHint: 'Send this draft to Gemini for a tone check', toneError: 'Tone check failed. Your draft is unchanged.',
+    analyzingSentiment: 'Analyzing…', sentiment: 'Sentiment',
+    sentimentAngry: 'Angry', sentimentNeutral: 'Neutral', sentimentHappy: 'Happy',
+    sentimentError: 'Could not analyze sentiment. Try again.',
+    sentimentTimeout: 'Sentiment analysis timed out. Please try again.',
+    sentimentUnavailable: 'Sentiment analysis is unavailable (check GEMINI_API_KEY). You can still reply manually.',
     inbox: 'Inbox', customers: 'Customers', plans: 'Plans & billing', workspace: 'WORKSPACE', supportWorkspace: 'Support workspace',
     trialTitle: '✳ Your 14-day trial', trialDescription: 'Explore the support workspace.', viewPlans: 'View plans ↗', member: 'Workspace member', signOut: 'Sign out', signOutTitle: 'Sign out', switchLanguage: 'Switch to Arabic', homeLabel: 'Deskora home',
     localBackend: 'Local demo backend', backDeskora: '← Back to Deskora', mondayQueue: 'MONDAY · SUPPORT QUEUE', greeting: 'Good morning',
@@ -34,6 +46,11 @@ const words = {
     checkTone: 'تحقق من النبرة', checkingTone: 'جارٍ التحقق من النبرة…', emptyTone: 'اكتب ردًا قبل التحقق من النبرة.',
     useTone: 'استخدم الرد المحسّن', keepTone: 'احتفظ بالأصل', tonePreview: 'صياغة مقترحة · راجعها قبل الإرسال',
     toneHint: 'أرسل المسودة إلى Gemini للتحقق من النبرة', toneError: 'تعذر التحقق من النبرة. لم تتغير المسودة.',
+    analyzingSentiment: 'جارٍ التحليل…', sentiment: 'المشاعر',
+    sentimentAngry: 'غاضب', sentimentNeutral: 'محايد', sentimentHappy: 'سعيد',
+    sentimentError: 'تعذر تحليل المشاعر. حاول مرة أخرى.',
+    sentimentTimeout: 'استغرق تحليل المشاعر وقتًا أطول من المتوقع. حاول مرة أخرى.',
+    sentimentUnavailable: 'تحليل المشاعر غير متاح حاليًا (تحقق من إعداد GEMINI_API_KEY). لا يزال بإمكانك الرد يدويًا.',
     Professional: 'احترافية', 'Needs Improvement': 'تحتاج إلى تحسين', Unprofessional: 'غير احترافية',
     inbox: 'صندوق الوارد', customers: 'العملاء', plans: 'الخطط والفوترة', workspace: 'مساحة العمل', supportWorkspace: 'مساحة دعم العملاء',
     trialTitle: '✳ تجربتك لمدة 14 يومًا', trialDescription: 'استكشف مساحة دعم العملاء.', viewPlans: 'عرض الخطط ↗', member: 'عضو في مساحة العمل', signOut: 'تسجيل الخروج', signOutTitle: 'تسجيل الخروج', switchLanguage: 'التبديل إلى الإنجليزية', homeLabel: 'الصفحة الرئيسية لديسكورا',
@@ -99,7 +116,11 @@ window.addEventListener('storage', event => {
 async function api(path, options = {}) {
   const response = await fetch('/api' + path, { headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }, ...options });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || text('serverError'));
+  if (!response.ok) {
+    const error = new Error(data.error || text('serverError'));
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 function translateError(error) {
@@ -151,26 +172,181 @@ $('#closeModal').addEventListener('click', closeRequestModal);
 $('#requestModal').addEventListener('click', event => { if (event.target.id === 'requestModal') closeRequestModal(); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && $('#requestModal').classList.contains('open')) closeRequestModal(); });
 
+function ticketSentimentKey(ticket) {
+  return `${ticket.messages?.length ?? 0}:${ticket.last_sender || ''}:${ticket.last_message || ''}`;
+}
+function getCachedSentiment(ticket) {
+  const entry = sentimentCache.get(ticket.id);
+  return entry && entry.key === ticketSentimentKey(ticket) ? entry : null;
+}
+function getSentimentError(ticket) {
+  if (sentimentBlockedError) return sentimentBlockedError;
+  const entry = sentimentErrors.get(ticket.id);
+  return entry && entry.key === ticketSentimentKey(ticket) ? entry : null;
+}
+function isSentimentLoading(ticket) {
+  return Boolean(sentimentInFlight && sentimentInFlight.ticketId === ticket.id && sentimentInFlight.key === ticketSentimentKey(ticket));
+}
+function sentimentLabel(sentiment) {
+  const map = { angry: 'sentimentAngry', neutral: 'sentimentNeutral', happy: 'sentimentHappy' };
+  return map[sentiment] ? text(map[sentiment]) : '';
+}
+function sentimentBadgeMarkup(sentiment, extraClass = '') {
+  const label = sentimentLabel(sentiment);
+  if (!label) return '';
+  const cls = extraClass ? `sentiment-badge sentiment-${sentiment} ${extraClass}` : `sentiment-badge sentiment-${sentiment}`;
+  return `<span class="${cls}">${esc(label)}</span>`;
+}
+function sentimentLoadingMarkup(extraClass = '') {
+  const cls = extraClass ? `sentiment-badge sentiment-loading ${extraClass}` : 'sentiment-badge sentiment-loading';
+  return `<span class="${cls}">${esc(text('analyzingSentiment'))}</span>`;
+}
+function ticketSentimentPillMarkup(ticket, extraClass = '') {
+  const cached = getCachedSentiment(ticket);
+  if (cached) return sentimentBadgeMarkup(cached.sentiment, extraClass);
+  if (isSentimentLoading(ticket)) return sentimentLoadingMarkup(extraClass);
+  return '';
+}
+function sentimentErrorText(err) {
+  if (!err) return '';
+  if (err.isTimeout) return text('sentimentTimeout');
+  if (err.status === 503) return language === 'ar' ? text('sentimentUnavailable') : (err.rawMessage || text('sentimentUnavailable'));
+  if (language === 'ar') return text('sentimentError');
+  return err.rawMessage || text('sentimentError');
+}
+function updateTicketSentimentUI(ticket) {
+  const meta = document.querySelector(`.ticket-row[data-ticket="${ticket.id}"] .ticket-meta`);
+  if (meta) {
+    meta.querySelector('.ticket-sentiment')?.remove();
+    const pill = ticketSentimentPillMarkup(ticket, 'ticket-sentiment');
+    if (pill) meta.insertAdjacentHTML('beforeend', pill);
+  }
+  if (ticket.id !== selected) return;
+  const headerSlot = $('#threadSentimentSlot');
+  if (headerSlot) headerSlot.innerHTML = ticketSentimentPillMarkup(ticket);
+  const detailsSlot = $('#detailSentimentValue');
+  if (detailsSlot) {
+    const pill = ticketSentimentPillMarkup(ticket, 'detail-sentiment');
+    detailsSlot.innerHTML = pill || '<b>—</b>';
+  }
+  const panel = $('#sentimentPanel');
+  if (panel) {
+    const cached = getCachedSentiment(ticket);
+    const err = cached ? null : getSentimentError(ticket);
+    if (cached) {
+      panel.classList.remove('is-error');
+      panel.innerHTML = `<p class="sentiment-reason" dir="auto">${esc(cached.reason)}</p>`;
+      panel.hidden = false;
+    } else if (err) {
+      panel.classList.add('is-error');
+      panel.innerHTML = `<p class="sentiment-error" dir="auto">${esc(sentimentErrorText(err))}</p>`;
+      panel.hidden = false;
+    } else {
+      panel.classList.remove('is-error');
+      panel.innerHTML = '';
+      panel.hidden = true;
+    }
+  }
+}
+function nextPendingSentimentTicket() {
+  const ordered = [];
+  const current = visibleTickets.find(ticket => ticket.id === selected);
+  if (current) ordered.push(current);
+  visibleTickets.forEach(ticket => { if (ticket.id !== selected) ordered.push(ticket); });
+  return ordered.find(ticket => !getCachedSentiment(ticket) && !getSentimentError(ticket)) || null;
+}
+function scheduleSentimentAnalysis() {
+  if (sentimentBlockedError) return;
+  const next = nextPendingSentimentTicket();
+  if (!next) {
+    if (sentimentInFlight) sentimentInFlight.controller.abort();
+    return;
+  }
+  const nextKey = ticketSentimentKey(next);
+  if (sentimentInFlight && sentimentInFlight.ticketId === next.id && sentimentInFlight.key === nextKey) return;
+  if (sentimentInFlight) sentimentInFlight.controller.abort();
+  if (sentimentQueueRunning) {
+    sentimentQueueToken++;
+  }
+  runSentimentQueue(++sentimentQueueToken);
+}
+async function runSentimentQueue(token) {
+  sentimentQueueRunning = true;
+  try {
+    while (token === sentimentQueueToken && !sentimentBlockedError) {
+      const ticket = nextPendingSentimentTicket();
+      if (!ticket) break;
+      const key = ticketSentimentKey(ticket);
+      const controller = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 18000);
+      sentimentInFlight = { ticketId: ticket.id, key, controller, token };
+      updateTicketSentimentUI(ticket);
+      try {
+        const result = await api(`/tickets/${ticket.id}/ai-sentiment`, {
+          method: 'POST', body: JSON.stringify({}), signal: controller.signal
+        });
+        const sentiment = typeof result.sentiment === 'string' ? result.sentiment.trim().toLowerCase() : '';
+        const reason = typeof result.reason === 'string' ? result.reason.trim() : '';
+        if (!['angry', 'neutral', 'happy'].includes(sentiment) || !reason) {
+          throw Object.assign(new Error(text('sentimentError')), { status: 502 });
+        }
+        sentimentErrors.delete(ticket.id);
+        sentimentCache.set(ticket.id, { key, sentiment, reason });
+      } catch (error) {
+        if (error?.name === 'AbortError' && !timedOut) {
+          continue;
+        }
+        if (error?.status === 503) {
+          sentimentBlockedError = { status: 503, rawMessage: error.message || '' };
+          if (sentimentInFlight?.controller === controller) sentimentInFlight = null;
+          const active = visibleTickets.find(item => item.id === selected);
+          if (active) updateTicketSentimentUI(active);
+          updateTicketSentimentUI(ticket);
+          break;
+        }
+        sentimentErrors.set(ticket.id, {
+          key,
+          status: error?.status || 0,
+          isTimeout: error?.name === 'AbortError' && timedOut,
+          rawMessage: error instanceof TypeError ? '' : (error?.message || '')
+        });
+      } finally {
+        clearTimeout(timer);
+        if (sentimentInFlight?.controller === controller) sentimentInFlight = null;
+        updateTicketSentimentUI(ticket);
+      }
+    }
+  } finally {
+    if (token === sentimentQueueToken) sentimentQueueRunning = false;
+  }
+}
+function renderTicketRow(ticket) {
+  return `
+    <button class="ticket-row ${ticket.id === selected ? 'active' : ''}" data-ticket="${ticket.id}">
+      <span class="avatar">${esc(ticket.customer[0]?.toUpperCase())}</span><span><span class="ticket-name">${esc(ticket.customer)}</span>
+      <small>${esc(ticket.subject)}</small><p>${esc(ticket.last_message)}</p></span><span class="ticket-meta"><span class="ticket-time">${esc(localizeValue(ticket.channel))}</span>${ticketSentimentPillMarkup(ticket, 'ticket-sentiment')}</span>
+    </button>`;
+}
+
 function render() {
   const query = $('#searchBox').value.trim().toLowerCase();
   const channel = $('#channelFilter').value;
   const status = $('#statusFilter').value;
   const rows = tickets.filter(ticket => (status === 'all' || ticket.status === status) && (channel === 'all' || ticket.channel === channel) &&
     (!query || `${ticket.customer} ${ticket.subject} ${ticket.email} ${ticket.last_message}`.toLowerCase().includes(query)));
+  visibleTickets = rows;
   if (!rows.some(ticket => ticket.id === selected)) selected = rows[0]?.id || null;
   const openCount = tickets.filter(ticket => ticket.status !== 'resolved').length;
   $('#openCount').textContent = openCount;
   $('#metricOpen').textContent = openCount;
   $('#metricWaiting').textContent = tickets.filter(ticket => ticket.status !== 'resolved' && ticket.last_sender === 'customer').length;
   $('#resultCount').textContent = rows.length;
-  $('#ticketList').innerHTML = rows.length ? rows.map(ticket => `
-    <button class="ticket-row ${ticket.id === selected ? 'active' : ''}" data-ticket="${ticket.id}">
-      <span class="avatar">${esc(ticket.customer[0]?.toUpperCase())}</span><span><span class="ticket-name">${esc(ticket.customer)}</span>
-      <small>${esc(ticket.subject)}</small><p>${esc(ticket.last_message)}</p></span><span class="ticket-time">${esc(localizeValue(ticket.channel))}</span>
-    </button>`).join('') : `<div class="empty">${esc(text('noConversations'))}</div>`;
+  $('#ticketList').innerHTML = rows.length ? rows.map(renderTicketRow).join('') : `<div class="empty">${esc(text('noConversations'))}</div>`;
   document.querySelectorAll('[data-ticket]').forEach(button => button.addEventListener('click', () => { selected = Number(button.dataset.ticket); render(); }));
   renderDetail();
   renderCustomers();
+  scheduleSentimentAnalysis();
 }
 
 function bindToneCheck(form, ticketId) {
@@ -240,9 +416,18 @@ function renderDetail() {
   if (!ticket) { $('#ticketDetail').innerHTML = `<div class="empty">${esc(text('chooseConversation'))}</div>`; $('#customerInfo').innerHTML = ''; return; }
   const resolved = ticket.status === 'resolved';
   const displayStatus = localizeValue(ticket.status);
+  const cachedSentiment = getCachedSentiment(ticket);
+  const sentimentError = cachedSentiment ? null : getSentimentError(ticket);
+  const headerPill = ticketSentimentPillMarkup(ticket);
+  const detailPill = ticketSentimentPillMarkup(ticket, 'detail-sentiment');
+  const panelHidden = !cachedSentiment && !sentimentError;
+  const panelContent = cachedSentiment
+    ? `<p class="sentiment-reason" dir="auto">${esc(cachedSentiment.reason)}</p>`
+    : (sentimentError ? `<p class="sentiment-error" dir="auto">${esc(sentimentErrorText(sentimentError))}</p>` : '');
   $('#ticketDetail').innerHTML = `
     <div class="thread-head"><div><strong>${esc(ticket.subject)}</strong><small>${esc(ticket.customer)} · ${esc(localizeValue(ticket.channel))}</small></div>
-      <div class="thread-tools"><span class="badge honey">${esc(displayStatus)}</span><button id="statusButton">${esc(text(resolved ? 'reopen' : 'resolve'))}</button></div></div>
+      <div class="thread-tools"><span id="threadSentimentSlot">${headerPill}</span><span class="badge honey">${esc(displayStatus)}</span><button id="statusButton">${esc(text(resolved ? 'reopen' : 'resolve'))}</button></div></div>
+    <div id="sentimentPanel" class="sentiment-bar${sentimentError ? ' is-error' : ''}" role="status" aria-live="polite" ${panelHidden ? 'hidden' : ''}>${panelContent}</div>
     <div class="thread-stream">${ticket.messages.map(message => `<div class="message ${message.sender === 'agent' ? 'agent' : ''}"><div class="message-meta">${message.sender === 'agent' ? esc(agentName) : esc(ticket.customer)}</div><div class="message-bubble">${esc(message.body)}</div></div>`).join('')}</div>
     <section class="ai-reply"><div class="ai-reply-head"><div><strong>${esc(text('aiTitle'))}</strong><small>${esc(text('aiDescription'))}</small></div><button type="button" id="aiSuggestButton" class="ai-suggest-button" ${resolved ? 'disabled' : ''}>${esc(text('suggestReply'))}</button></div>
       <div id="aiStatus" class="ai-status" role="status" aria-live="polite" hidden></div><div id="aiDraftCard" class="ai-draft-card" hidden><div class="ai-draft-meta"><span id="aiTone"></span><span id="aiLanguage"></span></div><p id="aiDraftText" class="ai-draft-text"></p><p id="aiAgentNote" class="ai-agent-note"></p><button type="button" id="aiUseDraft" class="ai-use-button">${esc(text('useDraft'))}</button></div>
@@ -297,7 +482,7 @@ function renderDetail() {
     catch (error) { toast(translateError(error)); }
   });
   $('#customerInfo').innerHTML = `<div class="customer-top"><span class="customer-initial">${esc(ticket.customer[0]?.toUpperCase())}</span><strong>${esc(ticket.customer)}</strong><small>${esc(ticket.email)}</small></div>
-    <div class="customer-section"><h4>${esc(text('ticketDetails'))}</h4><p><span>${esc(text('status'))}</span><b>${esc(displayStatus)}</b></p><p><span>${esc(text('channel'))}</span><b>${esc(localizeValue(ticket.channel))}</b></p><p><span>${esc(text('priority'))}</span><b>${esc(localizeValue(ticket.priority || 'Normal'))}</b></p></div>`;
+    <div class="customer-section"><h4>${esc(text('ticketDetails'))}</h4><p><span>${esc(text('status'))}</span><b>${esc(displayStatus)}</b></p><p><span>${esc(text('channel'))}</span><b>${esc(localizeValue(ticket.channel))}</b></p><p><span>${esc(text('priority'))}</span><b>${esc(localizeValue(ticket.priority || 'Normal'))}</b></p><p><span>${esc(text('sentiment'))}</span><span id="detailSentimentValue">${detailPill || '<b>—</b>'}</span></p></div>`;
 }
 
 function renderCustomers() {

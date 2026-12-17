@@ -383,3 +383,39 @@ html,body,.site-header,body>main,body>footer,.app-shell,.app-sidebar,.app-topbar
 html[data-theme=dark] #tonePreview strong{color:#d2ccff}
 #toneRevision{max-height:15rem;overflow:auto;margin-bottom:12px}
 @media(prefers-reduced-motion:reduce){.tone-actions button{transition:none;transform:none}}
+
+/* AI Sentiment badges, loading pills, and row/detail indicators */
+.ticket-meta{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.thread-tools{flex-wrap:wrap}
+#threadSentimentSlot{display:inline-flex;align-items:center}
+#threadSentimentSlot:empty{display:none}
+.customer-section p{align-items:center}
+#detailSentimentValue{display:inline-flex;align-items:center}
+#statusButton:focus-visible,.ticket-row:focus-visible{outline:2px solid #6559ed;outline-offset:2px}
+.sentiment-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 16px;border-bottom:1px solid #ececf3;background:#fafafe}
+.sentiment-bar.is-error{background:#fff5f3;border-bottom-color:#f4d6d0}
+.sentiment-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:650;line-height:1.2;white-space:nowrap;cursor:default;user-select:none}
+.sentiment-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.sentiment-badge.sentiment-angry{background:#feeceb;color:#b42318;border:1px solid #f5b8b4}
+.sentiment-badge.sentiment-neutral{background:#e8f1ff;color:#1d4ed8;border:1px solid #bfd7fe}
+.sentiment-badge.sentiment-happy{background:#e7f8ee;color:#156235;border:1px solid #b4e4c7}
+.sentiment-badge.sentiment-loading{background:#f1f2f8;color:#4a516c;border:1px solid #d9dce8}
+.sentiment-badge.sentiment-loading::before{animation:sentimentPulse 1.2s ease-in-out infinite}
+.sentiment-badge.ticket-sentiment{font-size:9px;padding:2px 7px}
+.sentiment-badge.detail-sentiment{font-size:10px;padding:3px 8px}
+.sentiment-reason{margin:0;flex:1;min-width:180px;font-size:12px;line-height:1.45;color:#3c425c}
+.sentiment-error{margin:0;flex:1;font-size:12px;line-height:1.45;color:#9f2d20}
+@keyframes sentimentPulse{0%,100%{opacity:.4}50%{opacity:1}}
+html[data-theme="dark"] #statusButton:focus-visible,html[data-theme="dark"] .ticket-row:focus-visible{outline-color:#a99cff}
+html[data-theme="dark"] .sentiment-bar{background:#1b1e35;border-bottom-color:#343852}
+html[data-theme="dark"] .sentiment-bar.is-error{background:#352028;border-bottom-color:#5b343e}
+html[data-theme="dark"] .sentiment-badge.sentiment-angry{background:#4d2026;color:#ffb8b1;border-color:#8c3b45}
+html[data-theme="dark"] .sentiment-badge.sentiment-neutral{background:#1b3258;color:#9ec5ff;border-color:#365f9e}
+html[data-theme="dark"] .sentiment-badge.sentiment-happy{background:#183d2e;color:#97e8bc;border-color:#2d6f54}
+html[data-theme="dark"] .sentiment-badge.sentiment-loading{background:#282c45;color:#c7cce2;border-color:#43496b}
+html[data-theme="dark"] .sentiment-reason{color:#dfe2f4}
+html[data-theme="dark"] .sentiment-error{color:#ffc2ba}
+html[dir="rtl"] .sentiment-bar{text-align:start}
+@media(max-width:640px){.sentiment-bar{padding:8px 12px;gap:8px}}
+@media(max-width:420px){.sentiment-reason{min-width:0;flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){.sentiment-badge,.sentiment-badge.sentiment-loading::before{transition:none;animation:none;transform:none}}
