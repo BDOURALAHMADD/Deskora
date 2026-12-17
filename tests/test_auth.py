@@ -1,5 +1,7 @@
 """Run with python3 -m unittest discover -s tests. No provider credentials needed."""
 
+import base64
+import hashlib
 from contextlib import ExitStack
 from http.client import HTTPConnection
 from io import BytesIO
@@ -36,6 +38,7 @@ class AuthTest(unittest.TestCase):
         stack.enter_context(patch.object(server, "AUTH", self.auth))
         stack.enter_context(patch.object(server, "DB", Path(temp) / "test.sqlite3"))
         stack.enter_context(patch.object(server, "SESSIONS", {}))
+        stack.enter_context(patch.object(server, "RESET_GRANTS", {}))
         server.init()
         self.http = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         stack.callback(self.http.server_close)
@@ -149,3 +152,86 @@ class AuthTest(unittest.TestCase):
             self.call("/api/login", self.credentials)
             self.assertEqual(self.call("/api/me")["user"]["company"], "Example")
             self.provider.assert_not_called()
+
+    def start_recovery(self):
+        self.provider.return_value = response({})
+        result = self.call('/api/forgot-password', {'email': self.credentials['email']}, 202)
+        self.assertEqual(result, {'ok': True})
+        req = self.provider.call_args[0][0]
+        self.assertEqual(req.full_url, self.auth.url + '/auth/v1/recover?redirect_to=http%3A%2F%2Flocalhost%3A8000%2Freset-password.html')
+        verifier = self.cookie.split('=', 1)[1]
+        digest = hashlib.sha256(verifier.encode()).digest()
+        self.assertEqual(json.loads(req.data), {
+            'email': self.credentials['email'], 'code_challenge_method': 's256',
+            'code_challenge': base64.urlsafe_b64encode(digest).decode().rstrip('=')})
+        return verifier
+
+    def exchange(self, uid):
+        verifier = self.start_recovery()
+        self.provider.return_value = response(identity(uid))
+        self.call('/api/verify-recovery', {'code': 'valid-code'})
+        req = self.provider.call_args[0][0]
+        self.assertTrue(req.full_url.endswith('/auth/v1/token?grant_type=pkce'))
+        self.assertEqual(json.loads(req.data), {'auth_code': 'valid-code', 'code_verifier': verifier})
+        self.assertNotEqual(verifier, self.cookie.split('=', 1)[1])
+
+    def test_reset_is_single_use_and_revokes_matching_sessions(self):
+        uid = str(uuid4())
+        self.provider.return_value = response(identity(uid))
+        self.call('/api/login', self.credentials)
+        owner_cookie = self.cookie
+        self.cookie = ''
+        self.provider.return_value = response(identity(str(uuid4())))
+        self.call('/api/login', self.credentials)
+        other_cookie = self.cookie
+        self.cookie = ''
+        self.exchange(uid)
+        grant = self.cookie
+        self.call('/api/tickets', status=401)
+        self.provider.side_effect = [response({'id': uid}), BytesIO()]
+        self.call('/api/reset-password', {'password': 'new-password'})
+        update, logout = [r[0][0] for r in self.provider.call_args_list[-2:]]
+        self.assertEqual(update.full_url, self.auth.url+'/auth/v1/user')
+        self.assertEqual(update.get_method(), 'PUT')
+        self.assertEqual(update.get_header('Authorization'), 'Bearer test-access')
+        self.assertEqual(json.loads(update.data), {'password': 'new-password'})
+        self.assertTrue(logout.full_url.endswith('/logout?scope=global'))
+        self.cookie = grant
+        self.call('/api/reset-password', {'password': 'new-password'}, 400)
+        self.cookie = owner_cookie
+        self.call('/api/tickets', status=401)
+        self.cookie = other_cookie
+        self.call('/api/tickets')
+
+    def test_invalid_expired_or_wrong_browser(self):
+        self.call('/api/verify-recovery', {'code': 'not-verified'}, 400)
+        self.call('/api/reset-password', {'password': 'bad-request'}, 400)
+        self.provider.assert_not_called()
+        self.start_recovery()
+        self.provider.side_effect = HTTPError(self.auth.url, 400, '', {}, response({'error_code': 'bad_code_verifier'}))
+        err = self.call('/api/verify-recovery', {'code': 'wrong-code'}, 400)
+        self.assertEqual(err['code'], 'invalidLink')
+        self.provider.side_effect = None
+        self.exchange(str(uuid4()))
+        next(iter(server.RESET_GRANTS.values())).expires = 0
+        self.call('/api/reset-password', {'password': 'new-password'}, 400)
+
+    def test_password_policy_retry(self):
+        uid = str(uuid4())
+        self.exchange(uid)
+        self.call('/api/reset-password', {'password': 'short'}, 400)
+        self.provider.side_effect = [
+            HTTPError(self.auth.url, 422, '', {}, response({'error_code': 'same_password'})),
+            response({'id': uid}), BytesIO()]
+        result = self.call('/api/reset-password', {'password': 'same-password'}, 400)
+        self.assertEqual(result['code'], 'changePassword')
+        self.call('/api/reset-password', {'password': 'new-password'})
+
+    def test_unknown_address_and_offline_demo(self):
+        self.provider.side_effect = HTTPError(self.auth.url, 404, '', {}, response({'error_code': 'user_not_found'}))
+        self.assertEqual(self.call('/api/forgot-password', {'email': 'none@example.org'}, 202), {'ok': True})
+        self.call('/api/forgot-password', {'email': 'invalid'}, 400)
+        self.provider.side_effect = HTTPError(self.auth.url, 429, '', {}, response({}))
+        self.call('/api/forgot-password', {'email': 'dev@example.org'}, 429)
+        with patch.object(server, 'AUTH', None):
+            self.call('/api/forgot-password', {'email': 'dev@example.org'}, 404)

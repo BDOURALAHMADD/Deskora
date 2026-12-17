@@ -31,7 +31,15 @@ Use the publishable key only. Keep database passwords, secret keys and service r
 
 Sign in with an existing confirmed user or choose **Create account**. If confirmation is required, follow the email link and sign in. Supabase's [default email service](https://supabase.com/docs/guides/auth/auth-smtp) restricts recipients and volume. Configure SMTP for external recipients.
 
-Supabase stores identities. The server keeps an expiring Deskora session in memory for up to one hour or until logout or restart. Each user has a separate inbox on each installation, keyed by project and user ID. Company names are display labels. Tickets and trials remain in local SQLite. Sharing an inbox across devices, employee invitations, and password recovery require further work.
+Supabase stores identities. The server keeps an expiring Deskora session in memory for up to one hour or until logout or restart. Each user has a separate inbox on each installation, keyed by project and user ID. Company names are display labels. Tickets and trials remain in local SQLite. Sharing an inbox across devices and employee invitations require further work.
+
+#### Password recovery with Supabase
+
+In Supabase, add `http://localhost:8000/reset-password.html` to the allowed Redirect URLs under Authentication → URL Configuration. Keep the standard reset email template with `{{ .ConfirmationURL }}`. This callback is configured for local development.
+
+With the server running, open [Sign in](http://localhost:8000/login.html) and select **Forgot your password?**. Enter a confirmed test account's email. Open the latest email link in the same browser profile on the same computer. The browser keeps a proof key in an HTTP-only cookie. Opening the link on a phone or in a different browser will not work.
+
+After the link is verified, you have up to 10 minutes to choose a new password. If the link expires or the server restarts, request another link. After a successful reset, check that you can sign in with the new password and the previous password fails. This server clears the user's active Deskora sessions. Other running Deskora servers may retain their local sessions for up to one hour.
 
 #### SQLite demo
 
@@ -52,12 +60,12 @@ python server.py
 
 In an open ticket, choose **Suggest reply**. Deskora sends the ticket subject and conversation to Gemini and validates a structured JSON draft containing a suggested reply, language, tone and short agent note. Review it and choose **Add draft to reply** to place it in the composer. The agent must still review it and press **Send**; generation never sends or saves a message. If the key is missing, Gemini is slow or the request fails, Deskora shows a recoverable error and the normal reply composer remains available.
 
-Workspace APIs require a signed-in session. The WhatsApp and email items are sample inbox conversations; external channel delivery, payment processing, password recovery, and production deployment/monitoring still need provider credentials and deployment configuration.
+Workspace APIs require a signed-in session. The WhatsApp and email items are sample inbox conversations; external channel delivery, payment processing, and production deployment/monitoring still need provider credentials and deployment configuration.
 
 ## Build plan and acceptance
 
 1. **Main page:** explain Deskora, show the shared inbox preview, channels, plans, and clear sign-up/sign-in actions. Follow the visual direction of [Steep](https://steep.app/) with editorial type, a spacious layout, layered product preview, and reduced-motion-aware 3D hover and entrance transitions.
-2. **Login page:** offer sign-in and account creation, validate inputs, show useful errors, keep password fields accessible, and redirect into the workspace after successful authentication.
+2. **Login page:** offer sign-in, account creation and email recovery with Supabase, validate inputs, show useful errors, keep password fields accessible, and redirect into the workspace after successful authentication.
 3. **Workplace:** require a session; show the message index in one inbox, filter by channel/status and search customer or message text, inspect customer history, submit requests, reply, and resolve/reopen tickets. Plan selection is saved to the demo backend.
 4. **Backend:** authenticate through Supabase when configured, keep workspace data scoped to its owner and support the standalone SQLite demo.
 5. **Acceptance checks:** create a workspace; sign in/out; confirm direct workspace access redirects when signed out; verify tickets, replies, status changes, request submission and plan selection survive reload; check mobile and reduced-motion presentation. Production launch additionally needs live email/WhatsApp providers, payment provider setup, secure deployment, monitoring, and load testing against the Trello 10,000-ticket and 99.9% availability targets.

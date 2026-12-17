@@ -22,6 +22,7 @@ DB=Path(os.environ.get('DESKORA_DB_PATH',ROOT/"deskora.sqlite3"))
 AUTH = SupabaseAuth.from_env()
 PUBLIC_FILES = {
     '/index.html', '/login.html', '/workspace.html',
+    '/reset-password.html', '/recovery.js', '/recovery.css',
     '/landing.js', '/login.js', '/workspace.js', '/theme.js',
     '/styles.css', '/variables.css', '/steep.css', '/design.css',
 }
@@ -35,6 +36,15 @@ class Session:
     expires: float
 
 
+@dataclass
+class ResetGrant:
+    uid: str
+    token: str
+    expires: float
+
+
+# Short-lived, single-use grants never authorize workspace access.
+RESET_GRANTS = {}
 SESSIONS = {}
 SESSION_LOCK = Lock()
 
@@ -145,9 +155,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers(); self.wfile.write(b)
     def body(self):
         n=int(self.headers.get('Content-Length','0')); return json.loads(self.rfile.read(n) or b'{}')
-    def session_id(self):
+    def session_id(self, name='deskora_session'):
         return next((part.split('=', 1)[1] for part in self.headers.get('Cookie', '').split('; ')
-                     if part.startswith('deskora_session=')), None)
+                     if part.startswith(name + '=')), None)
 
     def actor(self):
         sid = self.session_id()
@@ -213,6 +223,62 @@ class Handler(SimpleHTTPRequestHandler):
         profile = {key: row[key] for key in ('id', 'email', 'name', 'company', 'role')}
         return self.start_session(201 if signup else 200, profile, row['company'])
 
+    def recovery(self, path, data):
+        if AUTH is None:
+            return self.send(404, {'code': 'unavailable'})
+        if self.headers.get_content_type() != 'application/json':
+            return self.send(415, {'code': 'invalidRequest'})
+
+        cookie = 'deskora_recovery={}; HttpOnly; SameSite=Lax; Path=/api; Max-Age={}'
+        invalid = {'code': 'invalidLink'}
+        current = self.session_id('deskora_recovery') or ''
+        if path == '/api/forgot-password':
+            email = data.get('email')
+            if not isinstance(email, str) or len(email) > 254 or not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email.strip()):
+                return self.send(400, {'code': 'invalidEmail'})
+            verifier = secrets.token_urlsafe(48)
+            AUTH.request_recovery(email.strip().lower(), verifier)
+            return self.send(202, {'ok': True}, cookie.format(verifier, 3600))
+
+        if path == '/api/verify-recovery':
+            code = data.get('code')
+            if not re.fullmatch(r'[A-Za-z0-9_-]{64}', current):
+                return self.send(400, {'code': 'sameBrowser'})
+            if not isinstance(code, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,256}', code):
+                return self.send(400, invalid)
+            uid, token, ttl = AUTH.exchange_recovery(code, current)
+            now = time.monotonic()
+            grant_id = secrets.token_urlsafe(32)
+            with SESSION_LOCK:
+                for key, grant in list(RESET_GRANTS.items()):
+                    if grant.expires <= now or grant.uid == uid:
+                        del RESET_GRANTS[key]
+                RESET_GRANTS[grant_id] = ResetGrant(uid, token, now + ttl)
+            return self.send(200, {'ok': True}, cookie.format(grant_id, ttl))
+
+        password = data.get('password')
+        if not isinstance(password, str) or not 8 <= len(password) <= 1024:
+            return self.send(400, {'code': 'changePassword'})
+        with SESSION_LOCK:
+            grant = RESET_GRANTS.pop(current, None)
+        if not grant or grant.expires <= time.monotonic():
+            return self.send(400, invalid)
+        try:
+            AUTH.reset_password(grant.uid, grant.token, password)
+        except AuthError as error:
+            if error.code == 'changePassword':
+                with SESSION_LOCK:
+                    RESET_GRANTS[current] = grant
+            raise
+        with SESSION_LOCK:
+            for sid, session in list(SESSIONS.items()):
+                if session.profile['id'] == grant.uid:
+                    del SESSIONS[sid]
+            for key, other in list(RESET_GRANTS.items()):
+                if other.uid == grant.uid:
+                    del RESET_GRANTS[key]
+        return self.send(200, {'ok': True}, cookie.format('', 0))
+
     def send_head(self):
         # The project root also contains .env, the database and .git. Serve only assets.
         path = self.path.partition('?')[0]
@@ -250,6 +316,11 @@ class Handler(SimpleHTTPRequestHandler):
         except (ValueError, TypeError):
             return self.send(400, {'error': 'Invalid JSON body'})
         path = self.path.split('?', 1)[0]
+        if path in ('/api/forgot-password', '/api/verify-recovery', '/api/reset-password'):
+            try:
+                return self.recovery(path, data)
+            except AuthError as error:
+                return self.send(error.status, {'code': error.code})
         if path in ('/api/signup', '/api/login'):
             if self.headers.get_content_type() != 'application/json':
                 return self.send(415, {'error': 'Expected JSON.'})

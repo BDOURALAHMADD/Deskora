@@ -1,9 +1,11 @@
 const $ = selector => document.querySelector(selector);
 let mode = 'login';
+let recoveryAvailable = false;
 let language = localStorage.getItem('deskora-language') || 'en';
 
 const authCopy = {
   en: {
+    forgotPassword: 'Forgot password?',
     backHome: 'Back to home ↗', eyebrow: 'YOUR TEAM, IN SYNC',
     storyTitle: 'Great support starts with a <em>clear view.</em>',
     storyCopy: 'Sign in to your shared inbox and pick up every customer conversation with the context you need.',
@@ -27,6 +29,7 @@ const authCopy = {
     incorrectCredentials: 'Email or password is incorrect.', existingAccount: 'An account already exists for this email.', signupError: 'Enter your name, company, valid email, and a password with at least 8 characters.'
   },
   ar: {
+    forgotPassword: 'نسيت كلمة المرور؟',
     backHome: 'العودة للرئيسية ↗', eyebrow: 'فريقك، على تواصل',
     storyTitle: 'دعم أفضل يبدأ بـ <em>رؤية واضحة.</em>',
     storyCopy: 'سجّل الدخول إلى صندوق الوارد المشترك وتابع محادثات العملاء مع السياق الذي تحتاجه.',
@@ -102,6 +105,7 @@ function setMode(next, animate = true) {
     button.classList.toggle('active', button.dataset.authMode === mode);
     button.setAttribute('aria-pressed', button.dataset.authMode === mode ? 'true' : 'false');
   });
+  $('#forgotLink').hidden = !recoveryAvailable || mode !== 'login';
   $('#nameField').hidden = mode === 'login';
   $('#companyField').hidden = mode === 'login';
   $('#nameField input').required = mode === 'signup';
@@ -198,6 +202,8 @@ $('#authForm').onsubmit = async event => {
 translateAuth();
 fetch('/api/me').then(response => response.json()).then(data => {
   if (data.user) return location.replace('/workspace.html');
+  recoveryAvailable = data.auth === 'supabase';
+  $('#forgotLink').hidden = !recoveryAvailable || mode !== 'login';
   $('.demo-login').hidden = data.auth !== 'local';
   const status = new URLSearchParams(location.search).get('confirmation');
   if (status === 'complete') showNotice('emailConfirmed');
