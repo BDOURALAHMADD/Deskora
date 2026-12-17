@@ -41,6 +41,7 @@ All pages support light and dark themes. The landing page translates selected te
 | Authentication | Signup, login, logout, password hashing, session checks and signed-out redirects | Password recovery and persistent server sessions |
 | Email and WhatsApp | Local channel labels, seeded examples and filtering | Live inbound and outbound provider integrations |
 | AI-generated replies | Gemini returns a validated JSON draft with suggested reply, language, tone and short agent note. The agent must review and explicitly send it. Missing credentials, timeouts and provider errors leave the normal reply flow available. | Live provider behavior requires a valid `GEMINI_API_KEY`; generated drafts still need human judgment. |
+| AI Tone Check | Developed by Bdour Alahmad. **Check tone** evaluates only the unsent reply. Agents can use a revision or keep their original. Only **Send reply** saves a message. | Verify language, facts and meaning before sending. |
 | Conversation summaries | Full thread and latest-message preview | Generated conversation summaries |
 | Message prioritization | Ticket priority is displayed and defaults to `Normal`. Tickets sort by update time. | Priority editing, automatic classification and priority-based ordering |
 | Trials and billing | Starter or Growth selections are saved. A signed-out selection is held in browser session storage for submission after authentication. | Payment collection, subscription enforcement and trial expiration |
@@ -82,6 +83,7 @@ The `deskora_session` HttpOnly cookie identifies an in-memory session. Restartin
 | `GET /api/tickets`, `POST /api/tickets` | List company tickets or create one with `name`, `email`, `subject`, `message` and optional `channel`. |
 | `POST /api/tickets/{id}/replies` | Save an agent reply using `body`. |
 | `POST /api/tickets/{id}/ai-suggestion` | Return a validated Gemini JSON draft for a signed-in agent; never sends the draft. Requires `GEMINI_API_KEY`. |
+| `POST /api/tickets/{id}/tone-check` | Check an open company ticket's draft `body` (up to 8,000 characters). Returns validated `tone`, `explanation` and `improved_reply`. |
 | `PATCH /api/tickets/{id}/status` | Set `status` to `open` or `resolved`. |
 | `POST /api/trial` | Record a `plan` of `Starter` or `Growth`. |
 
@@ -105,7 +107,9 @@ $env:DESKORA_DB_PATH = Join-Path $env:TEMP ("deskora-" + [guid]::NewGuid().ToStr
 python server.py
 ```
 
-There is no checked-in automated test suite or test runner. With the server running, use a second PowerShell terminal at the repository root for these smoke checks.
+Run `python -B -m unittest -v test_tone` with Python 3.11+ for isolated HTTP tests with mocked Gemini responses. For live tone checks, put `GEMINI_API_KEY` in the ignored root `.env` file and restart. The server allows only public page assets through its static handler. Follow the README tone checks with synthetic drafts.
+
+With the server running, use a second PowerShell terminal at the repository root for these smoke checks.
 
 ```powershell
 python -B -c "import server"
