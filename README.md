@@ -1,7 +1,7 @@
 Team: Deskora Stars
 ## Ahmed Abazaid
 Role: Technical Leads
-Task: (6) [Must] As a support agent, I want to have an index that displays the messages
+Task: Implement demo checkout and subscription billing
 ## Dogan Altinci
 Role: Frontend Developer ,Feature I want to own: Subscription Plans Comparison & Free Trial
 ## Bdour Alahmad
