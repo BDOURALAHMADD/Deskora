@@ -21,10 +21,11 @@ load_local_env()
 DB=Path(os.environ.get('DESKORA_DB_PATH',ROOT/"deskora.sqlite3"))
 AUTH = SupabaseAuth.from_env()
 PUBLIC_FILES = {
-    '/index.html', '/login.html', '/workspace.html',
+    '/index.html', '/login.html', '/workspace.html', '/payment.html',
     '/reset-password.html', '/recovery.js', '/recovery.css',
-    '/landing.js', '/login.js', '/workspace.js', '/theme.js',
+    '/landing.js', '/login.js', '/workspace.js', '/payment.js', '/theme.js',
     '/styles.css', '/variables.css', '/steep.css', '/design.css',
+    '/payment.css', '/billing.css',
 }
 
 
@@ -52,6 +53,22 @@ DEMO_EMAIL='admin@deskora.local'; DEMO_PASSWORD='Deskora2026!'
 
 def connect():
     db=sqlite3.connect(DB); db.row_factory=sqlite3.Row; db.execute('PRAGMA foreign_keys=ON'); return db
+def account_key(session):
+    identity=session.profile.get('id')
+    if identity is not None:
+        namespace='supabase' if session.scope.startswith('supabase:') else 'local'
+        return f'{namespace}:{identity}'
+    return f'scope:{session.scope}'
+def subscription_for(db, session):
+    row=db.execute('SELECT * FROM subscriptions WHERE account_key=?',(account_key(session),)).fetchone()
+    if not row:return None
+    now=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime())
+    status='expired' if row['ends_at'] <= now else 'trialing'
+    if row['status'] != status:
+        db.execute('UPDATE subscriptions SET status=?,updated_at=? WHERE id=?',(status,now,row['id']))
+    result={key:row[key] for key in ('plan','started_at','ends_at','payment_method','provider')}
+    result['status']=status
+    return result
 def digest(password, salt=None):
     salt=salt or secrets.token_hex(16)
     return salt,hashlib.pbkdf2_hmac('sha256',password.encode(),salt.encode(),180000).hex()
@@ -61,7 +78,22 @@ def init():
         CREATE TABLE IF NOT EXISTS customers(id INTEGER PRIMARY KEY,company TEXT NOT NULL,name TEXT NOT NULL,email TEXT NOT NULL,UNIQUE(company,email));
         CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY,company TEXT NOT NULL,customer_id INTEGER NOT NULL,subject TEXT NOT NULL,channel TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open',priority TEXT NOT NULL DEFAULT 'Normal',updated_at TEXT NOT NULL,FOREIGN KEY(customer_id) REFERENCES customers(id));
         CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,ticket_id INTEGER NOT NULL,sender TEXT NOT NULL,body TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(ticket_id) REFERENCES tickets(id));
-        CREATE TABLE IF NOT EXISTS trials(id INTEGER PRIMARY KEY,company TEXT NOT NULL,plan TEXT NOT NULL,created_at TEXT NOT NULL);''')
+        CREATE TABLE IF NOT EXISTS trials(id INTEGER PRIMARY KEY,company TEXT NOT NULL,plan TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS subscriptions(
+            id INTEGER PRIMARY KEY,
+            account_key TEXT NOT NULL UNIQUE,
+            company TEXT NOT NULL,
+            plan TEXT NOT NULL CHECK(plan IN ('Starter','Growth')),
+            status TEXT NOT NULL CHECK(status IN ('trialing','expired')),
+            started_at TEXT NOT NULL,
+            ends_at TEXT NOT NULL,
+            payment_method TEXT NOT NULL CHECK(payment_method IN ('card','visa','paypal')),
+            provider TEXT NOT NULL DEFAULT 'demo',
+            provider_customer_id TEXT,
+            provider_subscription_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );''')
         if AUTH is not None:
             return
         # Seed a documented demo account and sample inbox without overwriting an existing database.
@@ -387,8 +419,12 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith('/api/health'):return self.send(200,{'ok':True,'storage':'sqlite'})
         if self.path.startswith('/api/me'):
             session = self.actor()
+            subscription=None
+            if session:
+                with connect() as d:
+                    subscription=subscription_for(d,session)
             return self.send(200, {'user': session.profile if session else None,
-                                   'auth': 'supabase' if AUTH is not None else 'local'})
+                                   'auth': 'supabase' if AUTH is not None else 'local','subscription':subscription})
         if self.path.startswith('/api/tickets'):
             u=self.actor()
             if not u:return self.send(401,{'error':'Please sign in to open your workspace.'})
@@ -457,8 +493,30 @@ class Handler(SimpleHTTPRequestHandler):
         if path=='/api/trial':
             plan=data.get('plan')
             if plan not in ('Starter','Growth'):return self.send(400,{'error':'Choose a valid plan.'})
-            with connect() as d:d.execute('INSERT INTO trials(company,plan,created_at) VALUES(?,?,?)',(u.scope,plan,time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime())))
-            return self.send(201,{'message':plan+' selected for the demo trial.'})
+            method=data.get('payment_method')
+            if data.get('demo_payment') is not True or method not in ('card','visa','paypal'):
+                return self.send(400,{'error':'Complete demo checkout to start the trial.'})
+            # Demo-only confirmation. A live adapter must verify provider approval server-side before writing a subscription.
+            now=int(time.time());stamp=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime(now));ends=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime(now+14*86400))
+            result_code=201
+            with connect() as d:
+                d.execute('BEGIN IMMEDIATE')
+                existing=d.execute('SELECT * FROM subscriptions WHERE account_key=?',(account_key(u),)).fetchone()
+                if existing:
+                    if existing['ends_at'] <= stamp:
+                        d.execute("UPDATE subscriptions SET status='expired',updated_at=? WHERE id=?",(stamp,existing['id']))
+                        result_code=409
+                        result={'error':'This account’s 14-day demo trial has ended.'}
+                    else:
+                        if existing['plan'] != plan or existing['payment_method'] != method:
+                            d.execute('UPDATE subscriptions SET plan=?,payment_method=?,updated_at=? WHERE id=?',(plan,method,stamp,existing['id']))
+                        result_code=200
+                        result={'message':'Your demo trial is active.','subscription':subscription_for(d,u),'already_active':True}
+                else:
+                    d.execute('INSERT INTO subscriptions(account_key,company,plan,status,started_at,ends_at,payment_method,provider,created_at,updated_at) VALUES(?,?,?,\'trialing\',?,?,?,\'demo\',?,?)',
+                              (account_key(u),str(u.profile.get('company') or u.scope),plan,stamp,ends,method,stamp,stamp))
+                    result={'message':'Your 14-day demo trial has started.','subscription':subscription_for(d,u)}
+            return self.send(result_code,result)
         return self.send(404,{'error':'Not found'})
     def do_PATCH(self):
         path=self.path.split('?',1)[0]

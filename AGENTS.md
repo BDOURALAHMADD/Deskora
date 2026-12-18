@@ -24,7 +24,8 @@ Email and WhatsApp appear in sample conversations and filters. Choosing either l
 | --- | --- |
 | `/` or `/index.html` | Public feature and channel sections, illustrative analytics, plan comparison, FAQ, mobile navigation and links into authentication and the workspace. |
 | `/login.html` | Sign in, autofill public test credentials, switch to account creation or open `?mode=signup` directly. Signup requires a name, company, unique email and password of at least eight characters. Successful authentication opens the workspace or a requested local path. |
-| `/workspace.html` | Session-protected page with Inbox, Customers and Plans & billing views, a request dialog, account details and sign-out. These views share one page. |
+| `/payment.html` | Shows the selected plan, requires sign-in or account creation before checkout, and offers demo card, Visa and PayPal choices. The fake card values stay in the browser and are never submitted. |
+| `/workspace.html` | Session-protected page with Inbox, Customers and Plans & billing views, a request dialog, account details and sign-out. Billing shows the account’s plan, trial dates, demo payment method, empty invoice state, no-charge notice and live countdown in place of plan cards while a subscription exists. Growth also explains its top-plan benefits beside the Starter switch option. |
 
 The inbox loads company tickets with their messages, newest update first. It initially shows open tickets. The browser filters by channel and status and searches customer name, email, subject and **latest message**. Earlier messages remain visible in the selected thread.
 
@@ -32,7 +33,7 @@ Agents can create a ticket with an initial customer message, save a manual reply
 
 Open and awaiting-reply counts come from ticket data. Awaiting reply counts open tickets whose latest sender is the customer. The landing analytics, resolved-today and satisfaction figures, workspace greeting and agent name on reply bubbles use fixed demo content.
 
-All pages support light and dark themes. The landing page translates selected text between English and Arabic. The workspace toggle changes document language and direction while most text stays in English. The login page is in English.
+All pages use the shared light and dark theme toggle and theme preference. The landing page and checkout translate the interface between English and Arabic. The login page also has a language toggle. The workspace language toggle changes document language and direction while most text stays in English.
 
 ### Current implementation and planned work
 
@@ -44,7 +45,7 @@ All pages support light and dark themes. The landing page translates selected te
 | AI Tone Check | Developed by Bdour Alahmad. **Check tone** evaluates only the unsent reply. Agents can use a revision or keep their original. Only **Send reply** saves a message. | Verify language, facts and meaning before sending. |
 | Conversation summaries | Full thread and latest-message preview | Generated conversation summaries |
 | Message prioritization | Ticket priority is displayed and defaults to `Normal`. Tickets sort by update time. | Priority editing, automatic classification and priority-based ordering |
-| Trials and billing | Starter or Growth selections are saved. A signed-out selection is held in browser session storage for submission after authentication. | Payment collection, subscription enforcement and trial expiration |
+| Trials and billing | Signed-in demo checkout saves one Starter or Growth trial per account for 14 days. The workspace replaces plan cards with the chosen plan, dates, demo payment method, no-charge notice and a live months/days/hours/minutes/seconds countdown. Growth shows its benefits beside the Starter switch option. Changing plans does not restart the clock; expired trials cannot be restarted. Payment options and fake card values are demonstrations only. | Live provider checkout, recurring charges, payment recovery, cancellation and access enforcement |
 
 The README lists 10,000 tickets and 99.9% availability as targets. The repository contains no load-test results or production monitoring that demonstrate those targets.
 
@@ -55,10 +56,11 @@ The application uses Python 3 standard-library modules, SQLite, HTML, CSS and pl
 | Files | Responsibility |
 | --- | --- |
 | `server.py` | Starts a threaded HTTP server, serves static files, handles JSON requests, manages sessions, initializes and queries SQLite, and calls Gemini for structured reply suggestions. |
-| `index.html`, `landing.js` | Public content, navigation, translations, theme selection and trial actions. |
+| `index.html`, `landing.js` | Public content, navigation, translations, theme selection and plan links into checkout. |
 | `login.html`, `login.js` | Authentication forms, demo autofill, pending plan submission and redirects. |
-| `workspace.html`, `workspace.js` | Workspace markup, view switching, ticket rendering, filters, request and reply forms, human-reviewed AI drafts, status updates, customers and trials. |
-| `theme.js` | Applies the stored theme or system preference, updates toggle labels, listens for storage changes and handles the login theme button. The shared local storage key is `deskora-theme`. |
+| `payment.html`, `payment.js`, `payment.css` | Bilingual plan checkout, demo payment choices and account return flow. No card fields are sent to the server. |
+| `workspace.html`, `workspace.js`, `billing.css` | Workspace markup, view switching, ticket rendering, filters, request and reply forms, human-reviewed AI drafts, status updates, customers, subscription details and trial countdown. |
+| `theme.js` | Applies the stored theme or system preference, updates every page’s theme button and label, and listens for storage and language changes. The shared local storage key is `deskora-theme`. |
 | `variables.css`, `styles.css`, `steep.css`, `design.css` | Loaded in this order. Shared design variables, base layouts, visual refinements and final page and theme overrides. Check the cascade across all four files. |
 | `README.md`, `.gitignore` | Team notes, setup and acceptance goals. Git ignores Python caches, bytecode and the default local database. |
 
@@ -70,7 +72,8 @@ The application uses Python 3 standard-library modules, SQLite, HTML, CSS and pl
 - `customers` identifies a customer by the unique pair of company and email.
 - `tickets` references a customer and stores company, subject, channel, status, priority and update time.
 - `messages` references a ticket and stores sender (`customer` or `agent`), body and creation time. Threads are read in message ID order.
-- `trials` records company, plan and creation time for each selection.
+- `subscriptions` records the authenticated account key, company label, plan, demo payment-method label, provider placeholders, status, and trial start/end times. Trial state is per account, even where multiple accounts use the same company name.
+- `trials` is a legacy table retained for existing local databases; new checkout records go to `subscriptions`.
 
 The `deskora_session` HttpOnly cookie identifies an in-memory session. Restarting the server clears sessions while SQLite records persist. Company scope uses the company string entered at signup. Accounts entering the same company name can share data without membership verification. The server also serves files from the repository root. Keep the demo local and use synthetic data.
 
@@ -85,9 +88,9 @@ The `deskora_session` HttpOnly cookie identifies an in-memory session. Restartin
 | `POST /api/tickets/{id}/ai-suggestion` | Return a validated Gemini JSON draft for a signed-in agent; never sends the draft. Requires `GEMINI_API_KEY`. |
 | `POST /api/tickets/{id}/tone-check` | Check an open company ticket's draft `body` (up to 8,000 characters). Returns validated `tone`, `explanation` and `improved_reply`. |
 | `PATCH /api/tickets/{id}/status` | Set `status` to `open` or `resolved`. |
-| `POST /api/trial` | Record a `plan` of `Starter` or `Growth`. |
+| `POST /api/trial` | Start or update a demo trial with `plan`, `payment_method` (`card`, `visa` or `paypal`) and `demo_payment: true`. The server never accepts card details. |
 
-Ticket and trial operations require a session. Ticket updates check both ticket ID and the signed-in user's company.
+Ticket and trial operations require a session. Ticket updates check both ticket ID and the signed-in user's company. Trial records use the authenticated user ID, keep the original 14-day end time after plan changes and reject a restart after expiration. The workspace remains available after expiration in this local demo; live billing and entitlement enforcement are not implemented.
 
 ## 5. How to Run & Test
 
@@ -126,13 +129,13 @@ The import should exit silently. Expect health to return 200 with `ok` true and 
 1. In a signed-out browser, open the workspace directly and confirm the login redirect. Try an invalid password, then use **Use demo account** and **Sign in**. The demo email `admin@deskora.local` and password `Deskora2026!` are **public test credentials only**. Never reuse them for real accounts or production systems.
 2. On a fresh database, confirm four sample tickets. Filter by Email and WhatsApp, search by subject, then clear filters. Check that the selected thread and customer details match.
 3. Submit a **New request** with a unique subject and Web form channel. Check the initial message and Customers entry. Reply, reload and verify both messages. Resolve the ticket, find it under **Resolved**, reopen it and reload.
-4. Select a plan and check the confirmation. Sign out, select a plan from the landing page and create an account with a distinct company and email. Verify the new company does not show the demo tickets. Sign out and sign back in to check account persistence.
+4. Select a plan from the landing page, sign in or create an account, choose a demo method, fill the fake card fields if using a card, and complete checkout. Confirm the workspace countdown is about 14 days and survives reload. Start a trial for a second account (including one with the same company label) and confirm it has a separate countdown. Change the first account's plan and confirm its end time does not reset; an expired trial cannot be restarted.
 5. Check mobile layouts, keyboard navigation, both themes, right-to-left layout and reduced-motion preferences. Verify that controls remain readable and usable.
 
-After an isolated run, stop the server and check saved trials in the **original** terminal. The workspace does not display a history of trial selections.
+After an isolated run, stop the server and check saved demo subscriptions in the **original** terminal.
 
 ```powershell
-python -B -c "import server; print([tuple(r) for r in server.connect().execute('SELECT company, plan, created_at FROM trials ORDER BY id')])"
+python -B -c "import server; print([tuple(r) for r in server.connect().execute('SELECT account_key, company, plan, status, started_at, ends_at, payment_method, provider FROM subscriptions ORDER BY id')])"
 Remove-Item Env:DESKORA_DB_PATH
 ```
 

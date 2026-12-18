@@ -2,6 +2,23 @@ const $ = selector => document.querySelector(selector);
 let mode = 'login';
 let recoveryAvailable = false;
 let language = localStorage.getItem('deskora-language') || 'en';
+function authDestination() {
+  const next = new URLSearchParams(location.search).get('next');
+  if (['/workspace.html', '/workspace.html#request'].includes(next) || /^\/payment\.html\?plan=(Starter|Growth)$/.test(next || '')) return next;
+  const storedCheckout = localStorage.getItem('deskora-pending-checkout');
+  let pendingPlan = null;
+  if (storedCheckout) {
+    try {
+      const saved = JSON.parse(storedCheckout);
+      if (saved.expiresAt > Date.now()) pendingPlan = saved.plan;
+    } catch {}
+    if (!['Starter', 'Growth'].includes(pendingPlan)) {
+      localStorage.removeItem('deskora-pending-checkout');
+      sessionStorage.removeItem('deskora-pending-plan');
+    }
+  } else pendingPlan = sessionStorage.getItem('deskora-pending-plan');
+  return ['Starter', 'Growth'].includes(pendingPlan) ? `/payment.html?plan=${pendingPlan}` : '/workspace.html';
+}
 
 const authCopy = {
   en: {
@@ -180,16 +197,7 @@ $('#authForm').onsubmit = async event => {
       showNotice('confirmEmail');
       return;
     }
-    const pendingPlan = sessionStorage.getItem('deskora-pending-plan');
-    if (pendingPlan) {
-      await fetch('/api/trial', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan: pendingPlan })
-      });
-      sessionStorage.removeItem('deskora-pending-plan');
-    }
-    const next = new URLSearchParams(location.search).get('next');
-    location.href = ['/workspace.html', '/workspace.html#request'].includes(next) ? next : '/workspace.html';
+    location.href = authDestination();
   } catch {
     showNotice('genericError');
   } finally {
@@ -201,7 +209,7 @@ $('#authForm').onsubmit = async event => {
 
 translateAuth();
 fetch('/api/me').then(response => response.json()).then(data => {
-  if (data.user) return location.replace('/workspace.html');
+  if (data.user) return location.replace(authDestination());
   recoveryAvailable = data.auth === 'supabase';
   $('#forgotLink').hidden = !recoveryAvailable || mode !== 'login';
   $('.demo-login').hidden = data.auth !== 'local';

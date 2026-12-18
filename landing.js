@@ -26,10 +26,10 @@ const copy = {
     seeInbox: 'See the shared inbox', plansEyebrow: 'PLANS THAT GROW WITH YOU',
     plansTitle: 'Find your team’s<br><em>right fit.</em>', starter: 'STARTER', perAgentMonth: '/ agent / month',
     starterDescription: 'For small teams getting support organized.', sharedInboxPlan: 'Shared inbox experience',
-    bilingualWorkspace: 'Arabic and English workspace', trialSelection: '14-day trial selection', chooseStarter: 'Choose Starter',
+    bilingualWorkspace: 'Arabic and English workspace', trialSelection: '14-day free demo trial', chooseStarter: 'Choose Starter',
     growthPopular: 'GROWTH · POPULAR', growthDescription: 'For teams building a stronger support operation.',
     everythingStarter: 'Everything in Starter', moreRoom: 'More room for your team', startTrial: 'Start free trial ↗',
-    demoPlanNote: 'Demo plan selection only. No payment is collected.', faqEyebrow: 'GOOD TO KNOW',
+    demoPlanNote: 'Demo checkout only. Payment providers are not connected.', faqEyebrow: 'GOOD TO KNOW',
     faqTitle: 'Frequently asked<br><em>questions.</em>', faqChannelsQ: 'Are email and WhatsApp connected?',
     faqChannelsA: 'Not in this demo. Channel labels and sample conversations are available; live provider connections require separate setup.',
     faqRequestQ: 'Can customers submit a request?', faqRequestA: 'Yes. The request form saves the ticket and message to the local SQLite database.',
@@ -62,10 +62,10 @@ const copy = {
     seeInbox: 'عرض صندوق الوارد المشترك', plansEyebrow: 'خطط تنمو معك',
     plansTitle: 'اختر الخطة<br><em>الأنسب لفريقك.</em>', starter: 'المبتدئة', perAgentMonth: '/ لكل عضو / شهريًا',
     starterDescription: 'للفرق الصغيرة التي تريد تنظيم الدعم.', sharedInboxPlan: 'صندوق وارد مشترك',
-    bilingualWorkspace: 'مساحة عمل بالعربية والإنجليزية', trialSelection: 'تجربة لمدة 14 يومًا', chooseStarter: 'اختر المبتدئة',
+    bilingualWorkspace: 'مساحة عمل بالعربية والإنجليزية', trialSelection: 'تجربة مجانية لمدة 14 يومًا', chooseStarter: 'اختر المبتدئة',
     growthPopular: 'النمو · الأكثر شيوعًا', growthDescription: 'للفرق التي تطور عمليات الدعم لديها.',
     everythingStarter: 'كل مزايا الخطة المبتدئة', moreRoom: 'مساحة أكبر لفريقك', startTrial: 'ابدأ التجربة المجانية ↗',
-    demoPlanNote: 'اختيار الخطة للعرض التجريبي فقط. لا يتم تحصيل أي مبلغ.', faqEyebrow: 'معلومات تهمك',
+    demoPlanNote: 'إتمام الطلب تجريبي فقط. لم يتم ربط مزودي الدفع.', faqEyebrow: 'معلومات تهمك',
     faqTitle: 'إجابات عن<br><em>الأسئلة الشائعة.</em>', faqChannelsQ: 'هل البريد الإلكتروني وواتساب متصلان؟',
     faqChannelsA: 'ليس في هذا العرض التجريبي. تتوفر تسميات القنوات ومحادثات نموذجية؛ ويتطلب الربط الفعلي إعدادًا منفصلًا مع مزود الخدمة.',
     faqRequestQ: 'هل يمكن للعملاء إرسال طلب؟', faqRequestA: 'نعم. يحفظ نموذج الطلب التذكرة والرسالة في قاعدة بيانات SQLite المحلية.',
@@ -132,20 +132,12 @@ function setLanguage(value, persist = true) {
 
 $('#languageToggle').addEventListener('click', () => setLanguage(lang === 'en' ? 'ar' : 'en'));
 window.addEventListener('storage', event => { if (event.key === 'deskora-language') setLanguage(event.newValue || 'en', false); });
-function setTheme(value) { document.documentElement.dataset.theme = value; localStorage.setItem('deskora-theme', value); }
-$('#themeToggle').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
-const storedTheme = localStorage.getItem('deskora-theme');
-setTheme(storedTheme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light'));
 $('#menuToggle').addEventListener('click', () => $('.site-header').classList.toggle('nav-open'));
 document.querySelectorAll('#siteNav a').forEach(anchor => anchor.addEventListener('click', () => $('.site-header').classList.remove('nav-open')));
-document.querySelectorAll('.plan-action').forEach(button => button.addEventListener('click', async () => {
-  try {
-    const response = await fetch('/api/trial', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan: button.dataset.plan }) });
-    const data = await response.json();
-    if (response.status === 401) { sessionStorage.setItem('deskora-pending-plan', button.dataset.plan); location.href = '/login.html?mode=signup'; return; }
-    if (!response.ok) throw Error(data.error);
-    alert(copy[lang].selectedPlan(button.dataset.plan));
-  } catch { alert(copy[lang].backendError); }
+document.querySelectorAll('.plan-action').forEach(button => button.addEventListener('click', () => {
+  sessionStorage.setItem('deskora-pending-plan', button.dataset.plan);
+  localStorage.setItem('deskora-pending-checkout', JSON.stringify({ plan: button.dataset.plan, expiresAt: Date.now() + 30 * 60 * 1000 }));
+  location.href = `/payment.html?plan=${encodeURIComponent(button.dataset.plan)}`;
 }));
 
 const analyticsRotator = $('.hero-analytics-rotator');

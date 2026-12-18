@@ -20,7 +20,7 @@
   });
   window.addEventListener('deskora:languagechange', () => apply(localStorage.getItem(key) || preferred()));
   document.addEventListener('click', event => {
-    if (!event.target.closest('#loginThemeToggle')) return;
+    if (!event.target.closest('[data-theme-toggle]')) return;
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     localStorage.setItem(key, next);
     apply(next);

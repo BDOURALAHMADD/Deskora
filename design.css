@@ -369,6 +369,26 @@ html[dir="rtl"] #appBilling .billing-plans .plan-card h3,html[dir="rtl"] #appBil
 html[dir="rtl"] #appBilling .billing-plans .plan-card ul{padding-inline-start:1.25rem;padding-inline-end:0}
 @media(prefers-reduced-motion:reduce){.workspace-page .top-tools .auth-language-toggle,.workspace-page .top-tools .workspace-theme-toggle{transition:none}}
 
+/* One shared theme button across the home, checkout, login and workspace pages. */
+[data-theme-toggle]{display:inline-grid;place-items:center;width:38px;height:38px;min-width:38px;min-height:38px;padding:0;border:1px solid #dedff0;border-radius:11px;background:#fff;color:#5146db;font-size:17px;line-height:1;box-shadow:none;transform:none;transition:color .2s ease,background-color .2s ease,border-color .2s ease,box-shadow .2s ease}
+.site-header nav #themeToggle{border-color:#dedff0;background:#fff}
+.site-header nav #themeToggle:hover,.site-header nav #themeToggle:focus-visible{border-color:#dedaff;background:#efedff}
+html[data-theme="dark"] .site-header nav #themeToggle{border-color:transparent;background:transparent}
+html[data-theme="dark"] .site-header nav #themeToggle:hover,html[data-theme="dark"] .site-header nav #themeToggle:focus-visible{border-color:transparent;background:transparent}
+.payment-header-actions [data-theme-toggle]{width:38px;height:38px;min-width:38px;min-height:38px;padding:0;border:1px solid #dedff0;border-radius:11px;background:#fff;color:#5146db;font-size:17px;line-height:1}
+.payment-header-actions [data-theme-toggle]:hover,.payment-header-actions [data-theme-toggle]:focus-visible{background:#efedff;border-color:#dedaff;color:#5044d6;box-shadow:0 5px 16px #08081718}
+.workspace-page .top-tools [data-theme-toggle]{width:38px;height:38px;min-width:38px;min-height:38px;padding:0;border:1px solid #dedff0;border-radius:11px;background:#fff;color:#5146db}
+[data-theme-toggle]:hover,[data-theme-toggle]:focus-visible{background:#efedff;border-color:#dedaff;color:#5044d6;box-shadow:0 5px 16px #08081718;transform:none}
+[data-theme-toggle]:focus-visible{outline:2px solid #756cf0;outline-offset:3px}
+[data-theme-toggle]:active{transform:scale(.96)}
+html[data-theme="dark"] body [data-theme-toggle]{background:#242842;border-color:#404460;color:#e4e1ff}
+html[data-theme="dark"] body [data-theme-toggle]:hover,html[data-theme="dark"] body [data-theme-toggle]:focus-visible{background:#292d4a;border-color:#555b7c;color:#fff;box-shadow:0 5px 16px #08081745}
+html[data-theme="dark"] body .workspace-page .top-tools [data-theme-toggle]{background:#242842;border-color:#404460;color:#e4e1ff}
+html[data-theme="dark"] body .workspace-page .top-tools [data-theme-toggle]:hover,html[data-theme="dark"] body .workspace-page .top-tools [data-theme-toggle]:focus-visible{background:#292d4a;border-color:#555b7c;color:#fff;box-shadow:0 5px 16px #08081745}
+html[data-theme="dark"] body .payment-page .payment-header-actions [data-theme-toggle]{background:#242842;border-color:#404460;color:#e4e1ff}
+html[data-theme="dark"] body .payment-page .payment-header-actions [data-theme-toggle]:hover,html[data-theme="dark"] body .payment-page .payment-header-actions [data-theme-toggle]:focus-visible{background:#292d4a;border-color:#555b7c;color:#fff;box-shadow:0 5px 16px #08081745}
+@media(prefers-reduced-motion:reduce){[data-theme-toggle]{transition:none}}
+
 /* Keep theme and language controls on every page at the same pace. */
 .site-header nav #themeToggle,.site-header nav #languageToggle,.auth-header-actions #loginThemeToggle,.auth-header-actions #authLanguageToggle,.workspace-page .top-tools #appThemeToggle,.workspace-page .top-tools #appLanguageToggle{transition:color .2s ease,background-color .2s ease,border-color .2s ease,box-shadow .2s ease,transform .2s ease}
 .auth-header-actions .auth-language-toggle,.auth-header-actions #loginThemeToggle{transition:color .2s ease,background-color .2s ease,border-color .2s ease,box-shadow .2s ease,transform .2s ease}

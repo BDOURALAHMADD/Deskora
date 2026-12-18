@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#fff">
+  <title>Choose your plan — Deskora</title>
+  <link rel="stylesheet" href="variables.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="steep.css">
+  <link rel="stylesheet" href="design.css?v=theme-billing-3">
+  <link rel="stylesheet" href="payment.css?v=palette-4">
+  <script src="theme.js?v=shared-theme-2" defer></script>
+  <script src="payment.js?v=subscription-summary-3" defer></script>
+</head>
+<body class="payment-page">
+  <header class="auth-header payment-header">
+    <a class="brand" href="/" aria-label="Deskora home"><span class="brand-icon">d</span>deskora<span class="brand-period">.</span></a>
+    <div class="auth-header-actions payment-header-actions">
+      <button id="loginThemeToggle" data-theme-toggle type="button" aria-label="Toggle color theme">◐</button>
+      <button id="languageToggle" class="text-link auth-language-toggle" type="button" aria-label="Switch language">عربي</button>
+      <a class="text-link" href="/#plans" data-t="backPlans">Back to plans</a>
+    </div>
+  </header>
+
+  <main class="payment-wrap">
+    <div class="payment-heading">
+      <p class="eyebrow"><i></i><span data-t="eyebrow">YOUR DESKORA PLAN</span></p>
+      <h1 data-t="title">A better support day starts here.</h1>
+      <p class="payment-intro" data-t="intro">Review your plan, sign in, then start a 14-day demo trial.</p>
+      <ol class="checkout-steps" aria-label="Checkout steps">
+        <li><span>1</span><b data-t="stepPlan">Plan</b></li>
+        <li><span>2</span><b data-t="stepAccount">Account</b></li>
+        <li><span>3</span><b data-t="stepCheckout">Checkout</b></li>
+      </ol>
+    </div>
+
+    <div class="payment-grid">
+      <section class="payment-card plan-summary" aria-labelledby="planLabel">
+        <div class="plan-summary-top">
+          <div>
+            <p class="payment-card-kicker" data-t="summary">PLAN SUMMARY</p>
+            <span class="plan-label" id="planLabel">STARTER</span>
+          </div>
+          <span class="trial-badge" data-t="trialBadge">14 days free</span>
+        </div>
+        <h2 id="price">$19 <small>/ agent / month</small></h2>
+        <p id="description" class="plan-description"></p>
+        <ul id="benefits" class="plan-benefits"></ul>
+        <dl class="payment-breakdown">
+          <div><dt data-t="dueToday">Due today</dt><dd>$0.00</dd></div>
+          <div><dt data-t="planPrice">Listed plan price</dt><dd id="regularPrice">$19 / agent / month</dd></div>
+        </dl>
+        <p class="demo-notice" data-t="noCharge">This demo does not collect money. Payment providers are not connected.</p>
+      </section>
+
+      <section class="payment-card checkout-card" aria-labelledby="checkoutTitle">
+        <div id="guestGate">
+          <p class="payment-card-kicker" data-t="accountStep">STEP 2 · YOUR ACCOUNT</p>
+          <h2 id="checkoutTitle" data-t="accountTitle">Sign in to continue</h2>
+          <p class="payment-description" data-t="accountDescription">Your plan and trial will be saved to your Deskora account.</p>
+          <div class="account-actions">
+            <a id="signInLink" class="button ghost" href="#" data-t="signIn">Sign in</a>
+            <a id="createAccountLink" class="button amber" href="#" data-t="createAccount">Create account</a>
+          </div>
+          <p class="account-footnote" data-t="accountNote">After signing in, you’ll return here to finish the demo checkout.</p>
+        </div>
+
+        <form id="checkoutForm" hidden>
+          <p class="payment-card-kicker" data-t="checkoutStep">STEP 3 · DEMO CHECKOUT</p>
+          <h2 id="checkoutTitleSigned" data-t="paymentTitle">Choose a payment option</h2>
+          <p class="payment-description" data-t="paymentDescription">Select a method to simulate the setup. Nothing will be charged.</p>
+          <p id="existingTrial" class="existing-trial" hidden></p>
+
+          <fieldset class="method-options">
+            <legend data-t="method">Payment method</legend>
+            <label class="method-option">
+              <input type="radio" name="method" value="card" checked>
+              <span class="method-icon" aria-hidden="true">▰</span>
+              <span class="method-copy"><b data-t="creditCard">Credit or debit card</b><small data-t="cardBrands">Card demo · Mastercard</small></span>
+              <span class="radio-mark" aria-hidden="true"></span>
+            </label>
+            <label class="method-option">
+              <input type="radio" name="method" value="visa">
+              <span class="method-icon visa-icon" aria-hidden="true">V</span>
+              <span class="method-copy"><b>Visa</b><small data-t="visaCard">Visa card demo</small></span>
+              <span class="radio-mark" aria-hidden="true"></span>
+            </label>
+            <label class="method-option">
+              <input type="radio" name="method" value="paypal">
+              <span class="method-icon paypal-icon" aria-hidden="true">P</span>
+              <span class="method-copy"><b>PayPal</b><small data-t="paypalDemo">PayPal demo selection</small></span>
+              <span class="radio-mark" aria-hidden="true"></span>
+            </label>
+          </fieldset>
+
+          <div id="cardDemo" class="card-demo">
+            <p class="demo-inline-note" data-t="cardDemoNote">Test details stay in this page and are never sent to Deskora.</p>
+            <div class="card-demo-fields">
+              <label><span data-t="cardNumber">Card number</span><input id="cardNumber" type="text" value="" placeholder="••••  ••••  ••••  ••••" readonly autocomplete="off" aria-label="Demo card number"></label>
+              <div class="card-demo-row">
+                <label><span data-t="expiry">Expiry</span><input id="cardExpiry" type="text" value="" placeholder="MM / YY" readonly autocomplete="off"></label>
+                <label><span data-t="securityCode">Security code</span><input id="cardCvc" type="text" value="" placeholder="CVC" readonly autocomplete="off"></label>
+              </div>
+            </div>
+            <button id="fillCard" class="button ghost fill-card" type="button" data-t="fillCard">Fill fake card details</button>
+          </div>
+          <p id="paypalDemo" class="provider-demo" hidden data-t="paypalSetup">PayPal is shown as a demo option; no PayPal sign-in or authorization will happen.</p>
+
+          <button id="completeCheckout" class="button amber complete-checkout" type="submit" data-t="complete">Complete demo checkout</button>
+          <p class="checkout-legal" data-t="checkoutLegal">By continuing, you start a 14-day demo trial. No recurring payment is scheduled.</p>
+          <p id="message" class="checkout-message" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+    </div>
+    <p class="checkout-footer-note" data-t="supportNote">Questions? Return to Deskora at any time.</p>
+  </main>
+
+  <footer class="payment-footer"><div class="section-wrap"><a class="brand" href="/"><span class="brand-icon">d</span>deskora<span class="brand-period">.</span></a><span data-t="footerTagline">Customer support, brought together.</span><span>© Deskora · <span data-t="demoWorkspace">Demo workspace</span></span></div></footer>
+</body>
+</html>

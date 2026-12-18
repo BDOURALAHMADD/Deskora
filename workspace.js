@@ -4,6 +4,8 @@ let tickets = [];
 let selected = null;
 let language = localStorage.getItem('deskora-language') || 'en';
 let agentName = 'Support agent';
+let subscription = null;
+let trialCountdownTimer = null;
 const sentimentCache = new Map();
 const sentimentErrors = new Map();
 let sentimentBlockedError = null;
@@ -23,7 +25,7 @@ const words = {
     sentimentTimeout: 'Sentiment analysis timed out. Please try again.',
     sentimentUnavailable: 'Sentiment analysis is unavailable (check GEMINI_API_KEY). You can still reply manually.',
     inbox: 'Inbox', customers: 'Customers', plans: 'Plans & billing', workspace: 'WORKSPACE', supportWorkspace: 'Support workspace',
-    trialTitle: '✳ Your 14-day trial', trialDescription: 'Explore the support workspace.', viewPlans: 'View plans ↗', member: 'Workspace member', signOut: 'Sign out', signOutTitle: 'Sign out', switchLanguage: 'Switch to Arabic', homeLabel: 'Deskora home',
+    trialTitle: '✳ Your plan', trialDescription: 'Choose a plan to start your 14-day demo trial.', viewPlans: 'View plans ↗', member: 'Workspace member', signOut: 'Sign out', signOutTitle: 'Sign out', switchLanguage: 'Switch to Arabic', homeLabel: 'Deskora home',
     localBackend: 'Local demo backend', backDeskora: '← Back to Deskora', mondayQueue: 'MONDAY · SUPPORT QUEUE', greeting: 'Good morning',
     inboxDescription: 'Here’s what’s happening with your customer conversations.', newRequest: '＋ New request',
     openConversations: 'OPEN CONVERSATIONS', awaitingYou: 'AWAITING YOUR REPLY', resolvedToday: 'RESOLVED TODAY', satisfaction: 'CUSTOMER SATISFACTION',
@@ -32,11 +34,18 @@ const words = {
     chooseConversation: 'Choose a conversation.', reopen: 'Reopen', resolve: 'Resolve', ticketDetails: 'TICKET DETAILS', status: 'Status', channel: 'Channel', priority: 'Priority', normal: 'Normal',
     aiTitle: '✦ AI reply assist', aiDescription: 'Ticket context goes to Gemini. Review the draft before sending; AI never sends it automatically.', suggestReply: '✦ Suggest reply', drafting: 'Drafting…',
     useDraft: 'Add draft to reply', replyPlaceholder: 'Write a reply…', sendReply: 'Send reply →',
-    customerRequest: 'CUSTOMER REQUEST', requestTitle: 'How can we help?', requestDescription: 'Your request will be saved to the Deskora demo inbox.', customersDescription: 'People who have contacted your team.', billingDescription: 'Find your team’s right fit.', name: 'Name', emailLabel: 'Email', subject: 'Subject', message: 'Message',
+    customerRequest: 'CUSTOMER REQUEST', requestTitle: 'How can we help?', requestDescription: 'Your request will be saved to the Deskora demo inbox.', customersDescription: 'People who have contacted your team.', billingDescription: 'Find your team’s right fit.', subscriptionDescription: 'Your selected plan, trial end date, and time remaining.', subscriptionExpiredDescription: 'Your demo trial has ended. Live billing is not connected.', name: 'Name', emailLabel: 'Email', subject: 'Subject', message: 'Message',
     submitRequest: 'Submit request', closeDialog: 'Close request form', starter: 'STARTER', growth: 'GROWTH', perAgentMonth: '/ agent / month',
-    starterDescription: 'For small teams getting support organized.', sharedInboxPlan: 'Shared inbox experience', bilingual: 'Arabic and English workspace', trialSelection: '14-day trial selection',
+    starterDescription: 'For small teams getting support organized.', sharedInboxPlan: 'Shared inbox experience', bilingual: 'Arabic and English workspace', trialSelection: '14-day demo trial',
     chooseStarter: 'Choose Starter', growthDescription: 'For teams building a stronger support operation.', everythingStarter: 'Everything in Starter', moreRoom: 'More room for your team', startTrial: 'Start free trial',
-    demoPlanNote: 'Demo plan selection only. No payment is collected.', tickets: 'Tickets',
+    demoPlanNote: 'Demo checkout only. Payment providers are not connected.', tickets: 'Tickets',
+    currentPlan: 'CURRENT PLAN', countMonths: 'Months', countDays: 'Days', countHours: 'Hours', countMinutes: 'Minutes', countSeconds: 'Seconds', activeTrialTitle: '✳ Your 14-day trial',
+    paymentMethod: 'Demo payment method', methodCard: 'Credit or debit card', methodVisa: 'Visa', methodPaypal: 'PayPal', billingDemoNotice: 'Demo trial only. No payment is collected or scheduled, and the trial does not auto-renew.', billingInvoiceNote: 'Invoices: none for this demo trial.', growthRetentionNote: 'Growth is our highest plan. Keep it for everything in Starter, more room for your team, and clearer team conversations.',
+    activePlanStatus: 'CURRENT PLAN', trialEndedStatus: 'TRIAL ENDED', currentPlanAction: 'Already subscribed', billingUnavailable: 'Live billing unavailable', highestPlan: 'Highest plan ✓',
+    switchToPlan: plan => `Switch to ${plan}`,
+    trialActiveTitle: 'Your 14-day trial is active', trialEnds: 'Trial ends', trialStarted: 'Trial started', trialExpiredHint: 'Your 14-day demo trial has ended.',
+    subscriptionActiveBadge: 'TRIAL ACTIVE', subscriptionExpiredBadge: 'TRIAL ENDED',
+    trialEndedNote: 'Your demo trial has ended. This local demo workspace remains available.', changePlan: 'Change plan', seePlans: 'View plans', activeSidebarTrial: 'Trial countdown · Plans & billing', expiredSidebarTrial: 'Your demo trial has ended.',
     aiTimeout: 'Gemini is taking longer than expected. Your conversation is unchanged; try again or write a reply manually.',
     manualReply: 'You can still write and send a reply manually.', draftAdded: 'Draft added. Review it before sending.', replySaved: 'Reply saved', requestAdded: 'Request added to inbox',
     backendUnavailable: 'Backend unavailable. Run python server.py.', serverError: 'The request could not be completed. Please try again.',
@@ -53,7 +62,7 @@ const words = {
     sentimentUnavailable: 'تحليل المشاعر غير متاح حاليًا (تحقق من إعداد GEMINI_API_KEY). لا يزال بإمكانك الرد يدويًا.',
     Professional: 'احترافية', 'Needs Improvement': 'تحتاج إلى تحسين', Unprofessional: 'غير احترافية',
     inbox: 'صندوق الوارد', customers: 'العملاء', plans: 'الخطط والفوترة', workspace: 'مساحة العمل', supportWorkspace: 'مساحة دعم العملاء',
-    trialTitle: '✳ تجربتك لمدة 14 يومًا', trialDescription: 'استكشف مساحة دعم العملاء.', viewPlans: 'عرض الخطط ↗', member: 'عضو في مساحة العمل', signOut: 'تسجيل الخروج', signOutTitle: 'تسجيل الخروج', switchLanguage: 'التبديل إلى الإنجليزية', homeLabel: 'الصفحة الرئيسية لديسكورا',
+    trialTitle: '✳ خطتك', trialDescription: 'اختر خطة لبدء تجربة تجريبية لمدة 14 يومًا.', viewPlans: 'عرض الخطط ↗', member: 'عضو في مساحة العمل', signOut: 'تسجيل الخروج', signOutTitle: 'تسجيل الخروج', switchLanguage: 'التبديل إلى الإنجليزية', homeLabel: 'الصفحة الرئيسية لديسكورا',
     localBackend: 'خادم تجريبي محلي', backDeskora: '← العودة إلى ديسكورا', mondayQueue: 'الإثنين · قائمة الدعم', greeting: 'صباح الخير',
     inboxDescription: 'إليك آخر مستجدات محادثات العملاء.', newRequest: '＋ طلب جديد',
     openConversations: 'المحادثات المفتوحة', awaitingYou: 'بانتظار ردك', resolvedToday: 'تم حلها اليوم', satisfaction: 'رضا العملاء',
@@ -62,11 +71,18 @@ const words = {
     chooseConversation: 'اختر محادثة.', reopen: 'إعادة الفتح', resolve: 'حلّ الطلب', ticketDetails: 'تفاصيل التذكرة', status: 'الحالة', channel: 'القناة', priority: 'الأولوية', normal: 'عادية',
     aiTitle: '✦ مساعد الرد بالذكاء الاصطناعي', aiDescription: 'يُستخدم سياق التذكرة لإنشاء مسودة عبر Gemini. راجعها قبل الإرسال؛ لا يرسل الذكاء الاصطناعي أي شيء تلقائيًا.', suggestReply: '✦ اقترح ردًا', drafting: 'جارٍ إعداد المسودة…',
     useDraft: 'أضف المسودة إلى الرد', replyPlaceholder: 'اكتب ردًا…', sendReply: 'إرسال الرد ←',
-    customerRequest: 'طلب عميل', requestTitle: 'كيف يمكننا مساعدتك؟', requestDescription: 'سيُحفظ طلبك في صندوق الوارد التجريبي لديسكورا.', customersDescription: 'الأشخاص الذين تواصلوا مع فريقك.', billingDescription: 'اختر الخطة الأنسب لفريقك.', name: 'الاسم', emailLabel: 'البريد الإلكتروني', subject: 'الموضوع', message: 'الرسالة',
+    customerRequest: 'طلب عميل', requestTitle: 'كيف يمكننا مساعدتك؟', requestDescription: 'سيُحفظ طلبك في صندوق الوارد التجريبي لديسكورا.', customersDescription: 'الأشخاص الذين تواصلوا مع فريقك.', billingDescription: 'اختر الخطة الأنسب لفريقك.', subscriptionDescription: 'خطتك المختارة وتاريخ انتهاء التجربة والوقت المتبقي.', subscriptionExpiredDescription: 'انتهت تجربتك. لم يتم ربط الفوترة المباشرة.', name: 'الاسم', emailLabel: 'البريد الإلكتروني', subject: 'الموضوع', message: 'الرسالة',
     submitRequest: 'إرسال الطلب', closeDialog: 'إغلاق نموذج الطلب', starter: 'المبتدئة', growth: 'النمو', perAgentMonth: '/ لكل عضو / شهريًا',
-    starterDescription: 'للفرق الصغيرة التي تريد تنظيم الدعم.', sharedInboxPlan: 'صندوق وارد مشترك', bilingual: 'مساحة عمل بالعربية والإنجليزية', trialSelection: 'تجربة لمدة 14 يومًا',
+    starterDescription: 'للفرق الصغيرة التي تريد تنظيم الدعم.', sharedInboxPlan: 'صندوق وارد مشترك', bilingual: 'مساحة عمل بالعربية والإنجليزية', trialSelection: 'تجربة تجريبية لمدة 14 يومًا',
     chooseStarter: 'اختيار المبتدئة', growthDescription: 'للفرق التي تطور عمليات الدعم لديها.', everythingStarter: 'كل مزايا الخطة المبتدئة', moreRoom: 'مساحة أكبر لفريقك', startTrial: 'ابدأ التجربة المجانية',
-    demoPlanNote: 'اختيار الخطة للعرض التجريبي فقط. لا يتم تحصيل أي مبلغ.', tickets: 'التذاكر',
+    demoPlanNote: 'إتمام الطلب تجريبي فقط. لم يتم ربط مزودي الدفع.', tickets: 'التذاكر',
+    currentPlan: 'الخطة الحالية', countMonths: 'أشهر', countDays: 'أيام', countHours: 'ساعات', countMinutes: 'دقائق', countSeconds: 'ثوانٍ', activeTrialTitle: '✳ تجربتك لمدة 14 يومًا',
+    paymentMethod: 'وسيلة الدفع التجريبية', methodCard: 'بطاقة ائتمان أو خصم', methodVisa: 'Visa', methodPaypal: 'PayPal', billingDemoNotice: 'هذه تجربة توضيحية فقط. لن يتم تحصيل أي مبلغ أو جدولة دفعة، ولا تُجدد التجربة تلقائيًا.', billingInvoiceNote: 'الفواتير: لا توجد فواتير لهذه التجربة التوضيحية.', growthRetentionNote: 'خطة النمو هي أعلى خططنا. احتفظ بها للاستفادة من مزايا المبتدئة ومساحة أكبر لفريقك ورؤية أوضح للمحادثات.',
+    activePlanStatus: 'الخطة الحالية', trialEndedStatus: 'انتهت التجربة', currentPlanAction: 'مشترك بالفعل', billingUnavailable: 'الفوترة المباشرة غير متاحة', highestPlan: 'أعلى خطة ✓',
+    switchToPlan: plan => `التغيير إلى ${plan}`,
+    trialActiveTitle: 'تجربتك لمدة 14 يومًا مفعّلة', trialEnds: 'تنتهي التجربة في', trialStarted: 'بدأت التجربة في', trialExpiredHint: 'انتهت تجربتك التجريبية لمدة 14 يومًا.',
+    subscriptionActiveBadge: 'التجربة مفعّلة', subscriptionExpiredBadge: 'انتهت التجربة',
+    trialEndedNote: 'انتهت تجربتك التجريبية. ستظل مساحة العمل المحلية متاحة.', changePlan: 'تغيير الخطة', seePlans: 'عرض الخطط', activeSidebarTrial: 'العد التنازلي · الخطط والفوترة', expiredSidebarTrial: 'انتهت تجربتك التجريبية.',
     aiTimeout: 'استغرق Gemini وقتًا أطول من المتوقع. لم تتغير المحادثة؛ حاول مجددًا أو اكتب ردك يدويًا.',
     manualReply: 'يمكنك كتابة الرد وإرساله يدويًا.', draftAdded: 'أُضيفت المسودة. راجعها قبل الإرسال.', replySaved: 'تم حفظ الرد', requestAdded: 'أُضيف الطلب إلى صندوق الوارد',
     backendUnavailable: 'الخادم غير متاح. شغّل python server.py.', serverError: 'تعذر إكمال الطلب. حاول مرة أخرى.',
@@ -100,17 +116,13 @@ function applyLanguage(next, persist = true) {
   $('#signOutButton').title = text('signOutTitle');
   $('#appTitle').textContent = viewTitle(activeView());
   updateGreeting();
+  renderSubscription();
   render();
   window.dispatchEvent(new CustomEvent('deskora:languagechange', { detail: { language } }));
 }
-function setTheme(value) { document.documentElement.dataset.theme = value; localStorage.setItem('deskora-theme', value); }
-const savedTheme = localStorage.getItem('deskora-theme');
-setTheme(savedTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
-$('#appThemeToggle').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 $('#appLanguageToggle').addEventListener('click', () => applyLanguage(language === 'en' ? 'ar' : 'en'));
 window.addEventListener('storage', event => {
   if (event.key === 'deskora-language') applyLanguage(event.newValue || 'en', false);
-  if (event.key === 'deskora-theme') document.documentElement.dataset.theme = event.newValue || 'light';
 });
 
 async function api(path, options = {}) {
@@ -142,6 +154,153 @@ function viewTitle(key) { return text(key === 'billing' ? 'plans' : key); }
 function updateGreeting() {
   const heading = $('#inboxTitle');
   if (heading) heading.innerHTML = `${esc(text('greeting'))}, ${esc(agentName)} <em>✳</em>`;
+}
+
+function renderPlanCards() {
+  const expired = subscription?.status === 'expired';
+  document.querySelectorAll('#appBilling .plan-action').forEach(button => {
+    const plan = button.dataset.plan;
+    const card = button.closest('.plan-card');
+    if (!card) return;
+    let status = card.querySelector('.plan-status');
+    if (!status) {
+      status = document.createElement('span');
+      status.className = 'plan-status';
+      status.hidden = true;
+      card.querySelector('.plan-label')?.insertAdjacentElement('afterend', status);
+    }
+    const selected = subscription?.plan === plan;
+    const active = selected && subscription?.status === 'trialing';
+    card.classList.toggle('is-current-plan', active);
+    card.classList.toggle('is-expired-plan', selected && expired);
+    status.hidden = !selected;
+    status.textContent = selected ? text(active ? 'activePlanStatus' : 'trialEndedStatus') : '';
+    button.disabled = Boolean(expired || active);
+    button.classList.toggle('current-plan-action', active);
+    button.setAttribute('aria-pressed', String(selected));
+    if (expired) button.textContent = text('billingUnavailable');
+    else if (active) button.textContent = text('currentPlanAction');
+    else if (subscription) button.textContent = words[language].switchToPlan(plan === 'Growth' ? text('growth') : text('starter'));
+    else button.textContent = text(plan === 'Growth' ? 'startTrial' : 'chooseStarter');
+  });
+}
+
+function renderSubscription() {
+  const panel = $('#subscriptionPanel');
+  if (!panel) return;
+  const planOptions = $('#appBilling .billing-plans');
+  const planNote = $('#appBilling > .fine-print');
+  const countdown = $('#trialCountdown');
+  const billingDescription = $('#appBilling .app-heading [data-copy="billingDescription"]');
+  clearInterval(trialCountdownTimer);
+  trialCountdownTimer = null;
+  panel.setAttribute('aria-live', 'off');
+  countdown.setAttribute('role', 'timer');
+  countdown.setAttribute('aria-live', 'off');
+  countdown.setAttribute('aria-label', language === 'ar' ? 'الوقت المتبقي في التجربة' : 'Time remaining in trial');
+  if (!subscription) {
+    panel.hidden = true;
+    planOptions.hidden = false;
+    planNote.hidden = false;
+    billingDescription.textContent = text('billingDescription');
+    $('#sidebarTrialTitle').textContent = text('trialTitle');
+    $('#sidebarTrialDescription').textContent = text('trialDescription');
+    $('#sidebarTrialClock').hidden = true;
+    renderPlanCards();
+    return;
+  }
+  panel.hidden = false;
+  planOptions.hidden = true;
+  planNote.hidden = true;
+  const planName = subscription.plan === 'Growth' ? text('growth') : text('starter');
+  $('#subscriptionPlanName').textContent = planName;
+  const summary = $('.subscription-summary');
+  let stateBadge = $('#subscriptionStateBadge');
+  if (!stateBadge) {
+    stateBadge = document.createElement('span');
+    stateBadge.id = 'subscriptionStateBadge';
+    stateBadge.className = 'subscription-state';
+    stateBadge.setAttribute('role', 'status');
+    summary.querySelector('.subscription-current-label').insertAdjacentElement('afterend', stateBadge);
+  }
+  let planDetails = $('#subscriptionPlanDetails');
+  if (!planDetails) {
+    planDetails = document.createElement('p');
+    planDetails.id = 'subscriptionPlanDetails';
+    planDetails.className = 'subscription-plan-details';
+    $('#subscriptionPlanName').insertAdjacentElement('afterend', planDetails);
+  }
+  const price = subscription.plan === 'Growth' ? '$39' : '$19';
+  const description = text(subscription.plan === 'Growth' ? 'growthDescription' : 'starterDescription');
+  planDetails.textContent = `${price} ${text('perAgentMonth')} · ${description}`;
+  const endsAt = Date.parse(subscription.ends_at);
+  const active = subscription.status === 'trialing' && Number.isFinite(endsAt) && endsAt > Date.now();
+  subscription.status = active ? 'trialing' : 'expired';
+  billingDescription.textContent = active ? text('subscriptionDescription') : text('subscriptionExpiredDescription');
+  stateBadge.textContent = text(active ? 'subscriptionActiveBadge' : 'subscriptionExpiredBadge');
+  stateBadge.classList.toggle('is-expired', !active);
+  const paymentMethodKey = ({ card: 'methodCard', visa: 'methodVisa', paypal: 'methodPaypal' })[subscription.payment_method];
+  $('#subscriptionMethod').textContent = paymentMethodKey ? `${text('paymentMethod')}: ${text(paymentMethodKey)}` : text('paymentMethod');
+  $('#growthRetentionNote').hidden = subscription.plan !== 'Growth' || !active;
+  renderPlanCards();
+  const formatter = new Intl.DateTimeFormat(language === 'ar' ? 'ar' : 'en', { dateStyle: 'medium', timeStyle: 'short' });
+  const startedAt = Date.parse(subscription.started_at);
+  const dateDetails = [];
+  if (Number.isFinite(startedAt)) dateDetails.push(`${text('trialStarted')}: ${formatter.format(new Date(startedAt))}`);
+  dateDetails.push(`${text('trialEnds')}: ${formatter.format(new Date(endsAt))}`);
+  $('#subscriptionHint').textContent = dateDetails.join(' · ');
+  $('#trialEndedNote').hidden = active;
+  countdown.hidden = !active;
+  const managePlanLink = $('#managePlanLink');
+  const highestPlan = subscription.plan === 'Growth';
+  managePlanLink.hidden = !active;
+  managePlanLink.classList.toggle('plan-at-maximum', highestPlan);
+  if (highestPlan) {
+    managePlanLink.removeAttribute('href');
+    managePlanLink.setAttribute('aria-disabled', 'true');
+    managePlanLink.tabIndex = -1;
+    managePlanLink.textContent = text('highestPlan');
+  } else {
+    managePlanLink.href = '/payment.html?plan=Growth';
+    managePlanLink.removeAttribute('aria-disabled');
+    managePlanLink.removeAttribute('tabindex');
+    managePlanLink.textContent = words[language].switchToPlan(text('growth'));
+  }
+  $('#sidebarTrialTitle').textContent = active ? text('activeTrialTitle') : text('trialTitle');
+  $('#sidebarTrialDescription').textContent = text(active ? 'activeSidebarTrial' : 'expiredSidebarTrial');
+  $('#sidebarTrialClock').hidden = !active;
+  if (!active) return;
+  const updateCountdown = () => {
+    const remaining = Math.max(0, Math.floor((endsAt - Date.now()) / 1000));
+    const totalDays = Math.floor(remaining / 86400);
+    const months = Math.floor(totalDays / 30);
+    const days = totalDays % 30;
+    const hours = Math.floor((remaining % 86400) / 3600);
+    const minutes = Math.floor((remaining % 3600) / 60);
+    const seconds = remaining % 60;
+    $('#trialMonths').textContent = String(months).padStart(2, '0');
+    $('#trialDays').textContent = String(days).padStart(2, '0');
+    $('#trialHours').textContent = String(hours).padStart(2, '0');
+    $('#trialMinutes').textContent = String(minutes).padStart(2, '0');
+    $('#trialSeconds').textContent = String(seconds).padStart(2, '0');
+    $('#sidebarTrialClock').textContent = `${months}mo ${days}d ${String(hours).padStart(2, '0')}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`;
+    if (remaining === 0) {
+      subscription.status = 'expired';
+      clearInterval(trialCountdownTimer);
+      stateBadge.textContent = text('subscriptionExpiredBadge');
+      stateBadge.classList.add('is-expired');
+      countdown.hidden = true;
+      $('#trialEndedNote').hidden = false;
+      $('#managePlanLink').hidden = true;
+      $('#growthRetentionNote').hidden = true;
+      billingDescription.textContent = text('subscriptionExpiredDescription');
+      $('#sidebarTrialDescription').textContent = text('expiredSidebarTrial');
+      $('#sidebarTrialClock').hidden = true;
+      renderPlanCards();
+    }
+  };
+  updateCountdown();
+  trialCountdownTimer = setInterval(updateCountdown, 1000);
 }
 
 const views = [...document.querySelectorAll('.app-view')];
@@ -504,9 +663,8 @@ $('#requestForm').addEventListener('submit', async event => {
     tickets.unshift(result.ticket); selected = result.ticket.id; closeRequestModal(); event.currentTarget.reset(); render(); toast(text('requestAdded'));
   } catch (error) { toast(translateError(error)); }
 });
-document.querySelectorAll('.plan-action').forEach(button => button.addEventListener('click', async () => {
-  try { await api('/trial', { method: 'POST', body: JSON.stringify({ plan: button.dataset.plan }) }); toast(words[language].selectPlan(button.dataset.plan)); }
-  catch (error) { toast(translateError(error)); }
+document.querySelectorAll('.plan-action').forEach(button => button.addEventListener('click', () => {
+  location.href = `/payment.html?plan=${encodeURIComponent(button.dataset.plan)}`;
 }));
 $('#signOutButton').addEventListener('click', async () => { await fetch('/api/logout', { method: 'POST' }); location.href = '/login.html'; });
 
@@ -514,10 +672,13 @@ applyLanguage(language, false);
 fetch('/api/me').then(response => response.json()).then(data => {
   if (!data.user) { location.replace('/login.html?next=%2Fworkspace.html'); return; }
   agentName = data.user.name;
+  subscription = data.subscription || null;
   $('#companyName').textContent = data.user.company;
   $('#agentName').textContent = agentName;
   $('.agent-avatar').textContent = agentName.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase();
   updateGreeting();
+  renderSubscription();
 }).catch(() => {});
 if (location.hash === '#request') { $('#requestModal').classList.add('open'); $('#requestModal').setAttribute('aria-hidden', 'false'); }
+if (location.hash === '#billing') switchView('billing');
 refresh();

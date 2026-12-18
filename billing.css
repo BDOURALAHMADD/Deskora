@@ -1,0 +1,36 @@
+.subscription-panel{display:grid;grid-template-columns:minmax(190px,1fr) auto auto;align-items:center;gap:24px;margin:0 0 24px;padding:22px 24px;border:1px solid #e1e2ef;border-radius:18px;background:linear-gradient(120deg,#fff 0%,#f4f3ff 100%);box-shadow:0 14px 34px rgba(44,45,93,.07);animation:billing-in .45s cubic-bezier(.2,.72,.2,1) both}
+.subscription-panel[hidden]{display:none!important}.subscription-summary .eyebrow{margin:0 0 8px;font-size:10px;letter-spacing:.12em}.subscription-summary h3{margin:0;font-size:22px;letter-spacing:-.03em}.subscription-summary>p:last-child{margin:7px 0 0;color:#626983;font-size:12px;line-height:1.45}.subscription-summary .trial-ended-note{color:#976822}
+.trial-countdown{display:flex;align-items:center;gap:7px}.trial-countdown>span{display:grid;justify-items:center;min-width:54px;padding:9px 7px;border:1px solid #e1e2ef;border-radius:11px;background:rgba(255,255,255,.75)}.trial-countdown b{font-size:21px;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:.02em}.trial-countdown small{margin-top:4px;color:#69708b;font-size:9px;text-transform:uppercase;letter-spacing:.06em}
+.subscription-panel>.button{white-space:nowrap}.subscription-panel[dir="rtl"]{direction:rtl}
+.subscription-panel>#managePlanLink.plan-at-maximum{border-color:#b6dfc5;background:#e9f7ee;color:#176b3d;box-shadow:none;cursor:default;pointer-events:none}
+.subscription-panel[hidden],#appBilling .billing-plans[hidden],#appBilling>.fine-print[hidden]{display:none!important}
+.subscription-badge-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 9px}
+.subscription-summary .subscription-current-label{display:inline-flex;align-items:center;width:max-content;padding:6px 10px;border:1px solid #dedaff;border-radius:999px;background:#f0efff;color:#5149d5;font-size:10px;font-weight:750;letter-spacing:.08em;line-height:1.2}
+.subscription-summary .subscription-state{display:inline-flex;align-items:center;width:max-content;margin:0;padding:6px 10px;border:1px solid #b6dfc5;border-radius:999px;background:#e9f7ee;color:#176b3d;font-size:10px;font-weight:750;letter-spacing:.06em;line-height:1.2}
+.subscription-summary .subscription-state.is-expired{border-color:#ead29c;background:#fff5df;color:#805713}
+.subscription-summary .subscription-plan-details{margin:7px 0 0;color:#303957;font-size:13px;font-weight:700;line-height:1.5}
+.subscription-summary #subscriptionHint{margin:5px 0 0;color:#626983;font-size:12px;line-height:1.55}
+.subscription-summary .subscription-method{margin:5px 0 0;color:#626983;font-size:12px;line-height:1.5}
+.subscription-summary .growth-retention-note{margin:9px 0 0;padding:9px 11px;border:1px solid #dedaff;border-radius:10px;background:#f3f2ff;color:#514b88;font-size:11px;font-weight:550;line-height:1.5}
+.subscription-summary .billing-demo-note{margin:8px 0 0;padding:8px 10px;border:1px solid #e1e5f5;border-radius:9px;background:#f5f6fc;color:#606985;font-size:10px;line-height:1.45}
+.subscription-summary .billing-invoice-note{margin:5px 0 0;color:#7a829b;font-size:10px;line-height:1.4}
+@keyframes billing-in{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+html[data-theme="dark"] .subscription-panel{background:linear-gradient(120deg,#20243c,#242443);border-color:#3b405e;box-shadow:0 14px 34px rgba(0,0,0,.16)}html[data-theme="dark"] .subscription-summary .subscription-current-label{background:#302d54;border-color:#5a5296;color:#d4ceff}html[data-theme="dark"] .subscription-summary .subscription-plan-details{color:#eef0fb}html[data-theme="dark"] .subscription-summary #subscriptionHint,html[data-theme="dark"] .subscription-summary .subscription-method{color:#b9bdd3}html[data-theme="dark"] .subscription-summary .growth-retention-note{background:#2b2946;border-color:#504b7d;color:#d9d5ff}html[data-theme="dark"] .subscription-summary .billing-demo-note{background:#1b2037;border-color:#3c425e;color:#b9bfd5}html[data-theme="dark"] .subscription-summary .billing-invoice-note{color:#aeb5cf}html[data-theme="dark"] .subscription-summary .trial-ended-note{color:#f0c975}html[data-theme="dark"] .trial-countdown>span{background:#1c2037;border-color:#414560}html[data-theme="dark"] .trial-countdown small{color:#bbc0d7}
+html[data-theme="dark"] .subscription-panel>#managePlanLink.plan-at-maximum{border-color:#3f8e5b;background:#183a27;color:#a8edbd}
+@media(max-width:1000px){.subscription-panel{grid-template-columns:1fr auto;gap:18px}.subscription-panel>.button{grid-column:1/-1;justify-self:start}}
+@media(max-width:620px){.subscription-panel{grid-template-columns:1fr;padding:17px;gap:15px}.trial-countdown{justify-content:space-between;gap:5px}.trial-countdown>span{min-width:0;flex:1;padding:8px 3px}.trial-countdown b{font-size:18px}.subscription-panel>.button{grid-column:auto;width:100%;justify-content:center}}
+@media(prefers-reduced-motion:reduce){.subscription-panel{animation:none}}
+#appBilling .billing-plans .plan-card{transition:border-color .24s ease,box-shadow .24s ease,transform .24s ease}
+#appBilling .billing-plans .plan-card.is-current-plan{border:1px solid #54ad78;box-shadow:0 0 0 2px rgba(48,151,91,.12),0 14px 30px rgba(24,111,62,.08)}
+#appBilling .billing-plans .plan-card.is-expired-plan{border:1px solid #d4a34d;box-shadow:0 0 0 2px rgba(212,163,77,.12)}
+#appBilling .billing-plans .plan-status{display:inline-flex;align-items:center;width:max-content;max-width:100%;margin-top:9px;padding:5px 9px;border:1px solid #b9dfc7;border-radius:999px;background:#e9f7ee;color:#176b3d;font-size:10px;font-weight:750;letter-spacing:.04em;line-height:1.3}
+#appBilling .billing-plans .plan-status[hidden]{display:none}
+#appBilling .billing-plans .is-expired-plan .plan-status{border-color:#ead29c;background:#fff5df;color:#805713}
+#appBilling .billing-plans .plan-action:disabled{opacity:.62;cursor:not-allowed}
+#appBilling .billing-plans .plan-action.current-plan-action:disabled{opacity:1;background:#e8f6ed;border-color:#67b782;color:#176b3d;box-shadow:none;cursor:default}
+html[data-theme="dark"] #appBilling .billing-plans .plan-card.is-current-plan{border-color:#57bd7d;box-shadow:0 0 0 2px rgba(87,189,125,.16),0 14px 30px rgba(0,0,0,.16)}
+html[data-theme="dark"] #appBilling .billing-plans .plan-card.is-expired-plan{border-color:#c69b4b;box-shadow:0 0 0 2px rgba(198,155,75,.15)}
+html[data-theme="dark"] #appBilling .billing-plans .plan-status{border-color:#3f8e5b;background:#183a27;color:#a8edbd}
+html[data-theme="dark"] #appBilling .billing-plans .is-expired-plan .plan-status{border-color:#826638;background:#382e1c;color:#f2d18b}
+html[data-theme="dark"] #appBilling .billing-plans .plan-action.current-plan-action:disabled{background:#1c3c29;border-color:#4d9d68;color:#b0ecc1}
+@media(prefers-reduced-motion:reduce){#appBilling .billing-plans .plan-card{transition:none}}
